@@ -5,8 +5,11 @@
     "scheme": "campuspulse",
     "userInterfaceStyle": "light",
     "backgroundColor": "#F5F6F8",
+    "version": "1.0.0",
+    "orientation": "portrait",
     "icon": "./assets/icon.png",
     "android": {
+      "package": "com.campuspulse.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/logo.png",
         "backgroundColor": "#F5F6F8"
@@ -31,6 +34,13 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "283148f4-e6e9-41d3-934d-c0609d962572"
+      }
+    },
+    "owner": "sahil_ag"
   }
 }
