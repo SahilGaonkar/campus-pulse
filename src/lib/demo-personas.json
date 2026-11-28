@@ -1,0 +1,62 @@
+[
+  {
+    "id": "siddhi",
+    "email": "siddhi@campus.edu",
+    "name": "Siddhi Gaonkar",
+    "role": "student",
+    "department": "CS",
+    "course": "MSCI-DS",
+    "semester": 7,
+    "designation": "PG Part-I"
+  },
+  {
+    "id": "nikhil",
+    "email": "nikhil@campus.edu",
+    "name": "Nikhil Borkar",
+    "role": "student",
+    "department": "CS",
+    "course": "MSCI-DS",
+    "semester": 5,
+    "designation": "UG Part-III"
+  },
+  {
+    "id": "neha",
+    "email": "neha@campus.edu",
+    "name": "Prof. Neha",
+    "role": "faculty",
+    "department": "CS",
+    "designation": "Assistant Professor"
+  },
+  {
+    "id": "sharma",
+    "email": "sharma@campus.edu",
+    "name": "Dr. Sharma",
+    "role": "dept_coordinator",
+    "department": "CS",
+    "designation": "Professor and Department Coordinator"
+  },
+  {
+    "id": "prakash",
+    "email": "prakash@campus.edu",
+    "name": "Prakash",
+    "role": "office_staff",
+    "department": "EXAM",
+    "designation": "Senior Clerk, Examination Cell"
+  },
+  {
+    "id": "sunita",
+    "email": "sunita@campus.edu",
+    "name": "Sunita",
+    "role": "office_staff",
+    "department": "SERVICES",
+    "designation": "Student Services and Admissions"
+  },
+  {
+    "id": "admin",
+    "email": "admin@campus.edu",
+    "name": "System Admin",
+    "role": "admin",
+    "department": "IT",
+    "designation": "Campus System Administrator"
+  }
+]

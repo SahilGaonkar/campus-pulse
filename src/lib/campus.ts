@@ -1,0 +1,157 @@
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import type { Announcement, Audience, Profile } from './database.types';
+import { supabase } from './supabase';
+
+type LiveTable = 'announcements' | 'student_queries' | 'profiles' | 'announcement_attachments' | 'role_requests';
+
+export function useCampusData<T>(
+  load: (signal: AbortSignal) => Promise<T>,
+  tables: readonly LiveTable[] = [],
+  onChange?: (table: LiveTable, event: string, row: Record<string, unknown>, old: Record<string, unknown>) => void,
+) {
+  const [data, setData] = useState<T>();
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [subscribed, setSubscribed] = useState(false);
+  const channelId = useId();
+  const subscriptionCount = useRef(0);
+  const change = useRef(onChange);
+  const request = useRef<AbortController | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  change.current = onChange;
+
+  const refresh = useCallback(() => {
+    request.current?.abort();
+    const next = new AbortController();
+    request.current = next;
+    void load(next.signal).then((result) => {
+      if (next.signal.aborted) return;
+      setData(result);
+      setError('');
+    }).catch((failure: unknown) => {
+      if (!next.signal.aborted) setError(errorMessage(failure));
+    }).finally(() => {
+      if (!next.signal.aborted) setLoading(false);
+    });
+  }, [load]);
+
+  useEffect(() => {
+    setData(undefined);
+    setError('');
+    setLoading(true);
+  }, [load]);
+
+  useFocusEffect(useCallback(() => {
+    refresh();
+    const channel = tables.length ? supabase.channel('campus:' + channelId + ':' + ++subscriptionCount.current) : null;
+    for (const table of tables) {
+      channel?.on('postgres_changes', { event: '*', schema: 'public', table }, (payload) => {
+        change.current?.(table, payload.eventType, payload.new, payload.old);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(refresh, 120);
+      });
+    }
+    let active = true;
+    channel?.subscribe((status) => {
+      if (!active) return;
+      setSubscribed(status === 'SUBSCRIBED');
+      if (status === 'SUBSCRIBED') refresh();
+    });
+
+    return () => {
+      active = false;
+      setSubscribed(false);
+      request.current?.abort();
+      clearTimeout(timer.current);
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [channelId, refresh, tables]));
+
+  return { data, error, loading, refresh, subscribed };
+}
+
+export function errorMessage(error: unknown) {
+  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') return error.message;
+  return 'Something went wrong. Please try again.';
+}
+
+export function rows<T>({ data, error }: { data: T | null; error: { message: string } | null }): T {
+  if (error) throw error;
+  if (data === null) throw new Error('The requested record is unavailable.');
+  return data;
+}
+
+export const campusAudience: Audience = { department_id: null, course_id: null, semester: null };
+export const noticeLive = ['announcements', 'announcement_attachments'] as const;
+
+export function relevant(notice: Partial<Audience>, audience: Audience) {
+  return (!notice.department_id || notice.department_id === audience.department_id) &&
+    (!notice.course_id || notice.course_id === audience.course_id) &&
+    (!notice.semester || notice.semester === audience.semester);
+}
+
+export function canEditNotice(profile: Profile | null, notice: Announcement) {
+  return Boolean(profile?.is_verified && (profile.role === 'admin' || (
+    profile.role !== 'student' &&
+    (notice.publisher_id === profile.id || (
+      profile.role === 'dept_coordinator' && profile.department_id !== null && profile.department_id === notice.department_id
+    ))
+  )));
+}
+
+export async function catalog(signal: AbortSignal) {
+  const [categories, departments, courses] = await Promise.all([
+    supabase.from('categories').select('*').order('sort_order').abortSignal(signal),
+    supabase.from('departments').select('*').order('name').abortSignal(signal),
+    supabase.from('courses').select('*').order('name').abortSignal(signal),
+  ]);
+  return { categories: rows(categories), departments: rows(departments), courses: rows(courses) };
+}
+
+export async function allRows<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+) {
+  const result: T[] = [];
+  const size = 500;
+  for (let from = 0; ; from += size) {
+    const batch = rows(await page(from, from + size - 1));
+    result.push(...batch);
+    if (batch.length < size) return result;
+  }
+}
+
+export const noticeList = (signal: AbortSignal) => allRows((from, to) =>
+  supabase.from('announcements').select('*').order('created_at', { ascending: false })
+    .order('id').range(from, to).abortSignal(signal));
+
+export const directory = (signal: AbortSignal) => allRows((from, to) =>
+  supabase.from('profiles').select('id, full_name, designation').order('id').range(from, to).abortSignal(signal));
+
+export const savedIds = (userId: string, signal: AbortSignal) => allRows((from, to) =>
+  supabase.from('saved_deadlines').select('announcement_id').eq('user_id', userId)
+    .order('announcement_id').range(from, to).abortSignal(signal));
+
+export async function changeSaved(userId: string, id: string, saved: boolean) {
+  const table = supabase.from('saved_deadlines');
+  const result = saved
+    ? await table.delete().eq('user_id', userId).eq('announcement_id', id)
+    : await table.upsert({ user_id: userId, announcement_id: id }, { ignoreDuplicates: true });
+  if (result.error) throw result.error;
+}
+
+export async function changeNoticeStatus(notice: Announcement, status: 'expired' | 'archived') {
+  const result = await supabase.from('announcements').update({ status }).eq('id', notice.id)
+    .eq('version_number', notice.version_number).select('id').maybeSingle();
+  if (result.error) throw result.error;
+  if (!result.data) throw new Error('This notice changed. Refresh and try again.');
+}
+
+const campusDayFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+export function campusDay(value: string | Date) {
+  const parts = campusDayFormatter.formatToParts(new Date(value));
+  return ['year', 'month', 'day'].map((part) => parts.find(({ type }) => type === part)?.value).join('-');
+}

@@ -1,0 +1,118 @@
+import { JetBrainsMono_400Regular } from '@expo-google-fonts/jetbrains-mono';
+import { PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans';
+import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import * as SplashScreen from 'expo-splash-screen';
+import Animated, { FadeOut, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+
+import { SkeletonCards } from '../components/ui/Skeleton';
+import { FormMessage, Submit } from '../components/ui/Form';
+import { supabase } from '../lib/supabase';
+import { AuthProvider, useAuth } from '../providers/AuthProvider';
+import { useReducedMotion } from '../theme/motion';
+import { colors, layout, spacing, typography } from '../theme/tokens';
+
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+
+function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
+  const { session, loading, error, refreshProfile } = useAuth();
+  const [launched, setLaunched] = useState(false);
+  const [launchLaidOut, setLaunchLaidOut] = useState(false);
+  const [emblemReady, setEmblemReady] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const progress = useSharedValue(0.25);
+  const ready = fontsReady && !loading;
+
+  useEffect(() => {
+    if (!ready || !launchLaidOut || !emblemReady || launched) return;
+    let active = true;
+    void SplashScreen.hideAsync().catch(() => {}).then(() => {
+      if (active) setLaunched(true);
+    });
+    return () => { active = false; };
+  }, [ready, launchLaidOut, emblemReady, launched]);
+
+  useEffect(() => {
+    if (launched) return;
+    progress.value = ready || reducedMotion
+      ? withTiming(1, { duration: reducedMotion ? 0 : 180 })
+      : withRepeat(withTiming(0.8, { duration: 900 }), -1, true);
+  }, [launched, progress, ready, reducedMotion]);
+
+  const bar = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
+
+  return (
+    <View style={styles.root}>
+      {ready ? <RootRoutes session={session} error={error} refreshProfile={refreshProfile} /> : null}
+      {!launched && (
+        <Animated.View exiting={reducedMotion ? undefined : FadeOut.duration(180)}
+          onLayout={() => setLaunchLaidOut(true)} style={styles.launch} pointerEvents="none">
+          <Image source={require('../../assets/logo.png')} resizeMode="contain" style={styles.emblem} onLoadEnd={() => setEmblemReady(true)} />
+          <View style={styles.launchCaption}>
+            <Text style={[styles.wordmark, fontsReady && { fontFamily: typography.heading }]}>CampusPulse</Text>
+            <View accessibilityRole="progressbar" accessibilityLabel="Starting CampusPulse" style={styles.track}>
+              <Animated.View style={[styles.progress, bar]} />
+            </View>
+          </View>
+        </Animated.View>
+      )}
+      {launched && !ready && <SafeAreaView style={styles.center}><SkeletonCards count={2} /></SafeAreaView>}
+    </View>
+  );
+}
+
+function RootRoutes({ session, error, refreshProfile }: Pick<ReturnType<typeof useAuth>, 'session' | 'error' | 'refreshProfile'>) {
+  if (error) {
+    return (
+      <SafeAreaView style={styles.center}>
+        <FormMessage error message="CampusPulse could not load your profile." />
+        <Submit label="Retry" onPress={refreshProfile} />
+        <Submit label="Sign out" onPress={() => { void supabase.auth.signOut({ scope: 'local' }); }} />
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <Stack screenOptions={{ headerShown: false, animation: 'fade', animationDuration: 180, contentStyle: { backgroundColor: colors.bgCanvas } }}>
+      <Stack.Protected guard={!session}><Stack.Screen name="(auth)" /></Stack.Protected>
+      <Stack.Protected guard={Boolean(session)}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="announcement/[id]" />
+        <Stack.Screen name="announcement/editor" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bgCanvas },
+  center: { flex: 1, justifyContent: 'center', gap: spacing.sm, padding: spacing.md },
+  launch: { ...StyleSheet.absoluteFill, backgroundColor: colors.bgCanvas, alignItems: 'center', justifyContent: 'center' },
+  emblem: { width: 120, height: 120 },
+  launchCaption: { position: 'absolute', top: '50%', marginTop: 64, alignItems: 'center', gap: spacing.sm },
+  wordmark: { color: colors.inkPrimary, fontSize: 28, fontWeight: '700' },
+  track: { width: 144, height: 5, overflow: 'hidden', backgroundColor: colors.bgSubtle, borderRadius: layout.pillRadius },
+  progress: { height: '100%', backgroundColor: colors.brandPrimary, borderRadius: layout.pillRadius },
+});
+
+export default function RootLayout() {
+  const [loaded, error] = useFonts({
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+    JetBrainsMono_400Regular,
+  });
+
+  return (
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bgCanvas }}>
+      <StatusBar style="dark" />
+      <AuthProvider><RootNavigator fontsReady={loaded || Boolean(error)} /></AuthProvider>
+    </GestureHandlerRootView>
+  );
+}

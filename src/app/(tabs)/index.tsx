@@ -1,0 +1,142 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import AnnouncementDetail from '../announcement/[id]';
+import { AnnouncementCard, styles as cardStyles } from '../../components/announcements/AnnouncementCard';
+import { ConflictAlertBanner } from '../../components/announcements/ConflictAlertBanner';
+import { FeedSkeleton } from '../../components/ui/Skeleton';
+import { CampusScreen } from '../../components/ui/CampusScreen';
+import { Field, FormMessage, Option, Options, formStyles } from '../../components/ui/Form';
+import { allRows, catalog, changeSaved, directory, errorMessage, noticeList, noticeLive, relevant, savedIds, useCampusData } from '../../lib/campus';
+import { detectConflicts } from '../../lib/conflictDetector';
+import type { Audience } from '../../lib/database.types';
+import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../providers/AuthProvider';
+
+import { colors, layout, spacing } from '../../theme/tokens';
+
+export default function Feed() {
+  const { width } = useWindowDimensions();
+  const split = Platform.OS === 'web' && width >= layout.inspectorBreakpoint;
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { profile } = useAuth();
+  const userId = profile?.id;
+  const [personal, setPersonal] = useState(true);
+  const [category, setCategory] = useState('');
+  const [input, setInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [toast, setToast] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(input.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [input]);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(''), 3500);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const load = useCallback(async (signal: AbortSignal) => {
+    const [notices, reference, publishers, attachments, saved, fullText, partial] = await Promise.all([
+      noticeList(signal), catalog(signal), directory(signal),
+      allRows((from, to) => supabase.from('announcement_attachments').select('announcement_id')
+        .order('id').range(from, to).abortSignal(signal)),
+      userId ? savedIds(userId, signal) : [],
+      search ? allRows((from, to) => supabase.from('announcements').select('id')
+        .textSearch('search_vec', search, { config: 'english', type: 'websearch' })
+        .order('id').range(from, to).abortSignal(signal)) : [],
+      search ? allRows((from, to) => supabase.from('announcements').select('id')
+        .ilike('title', '%' + search.replace(/[\\%_*]/g, '\\$&') + '%')
+        .order('id').range(from, to).abortSignal(signal)) : [],
+    ]);
+    const counts = new Map<string, number>();
+    for (const { announcement_id } of attachments) counts.set(announcement_id, (counts.get(announcement_id) ?? 0) + 1);
+    return { notices, ...reference, publishers, counts, saved: new Set(saved.map((entry) => entry.announcement_id)),
+      matches: new Set([...fullText, ...partial].map(({ id }) => id)) };
+  }, [search, userId]);
+
+  const { data, loading, error, refresh, subscribed } = useCampusData(load, noticeLive, (table, event, row) => {
+    if (table !== 'announcements' || event === 'DELETE' || typeof row.title !== 'string') return;
+    if (personal && profile && !relevant(row as Partial<Audience>, profile)) return;
+    if (event === 'UPDATE') {
+      const previous = data?.notices.find(({ id }) => id === row.id);
+      if (!previous || Number(row.version_number) <= previous.version_number) return;
+    }
+    setToast((event === 'INSERT' ? 'New notice · ' : 'Notice updated · ') + row.title);
+  });
+
+  const audience = data?.notices.filter((notice) => !personal || (profile && relevant(notice, profile))) ?? [];
+  const matches = audience.filter((notice) => (!category || notice.category_id === category) &&
+    (!search || data?.matches.has(notice.id)));
+
+  const feed = (
+    <>
+      {toast && <Animated.View entering={FadeIn.duration(160)} style={formStyles.panel}><FormMessage message={toast} /></Animated.View>}
+      <Options label="Feed audience">
+        <Option label="My Course Only" selected={personal} onPress={() => setPersonal(true)} />
+        <Option label="All Campus" selected={!personal} onPress={() => setPersonal(false)} />
+      </Options>
+      <Field label="Search notices" placeholder="Title, notice text or room" value={input} onChangeText={setInput} maxLength={160} />
+      {(!loading || data) && <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Option label="All" selected={!category} onPress={() => setCategory('')} />
+          {data?.categories.map(({ id, name }) =>
+            <Option key={id} label={name} selected={category === id} onPress={() => setCategory(id)} />)}
+        </View>
+      </ScrollView>}
+      <ConflictAlertBanner conflicts={detectConflicts(audience)} />
+      {(error || message) && <FormMessage message={message || error} error />}
+      {loading && !data && <FeedSkeleton />}
+      {!loading && !error && !matches.length && <FormMessage message="No notices match these filters." />}
+      {matches.map((notice, index) => <AnnouncementCard key={notice.id} notice={notice} featured={index === 0}
+        onOpen={split ? () => setSelectedId(notice.id) : undefined}
+        selected={split && selectedId === notice.id}
+        category={data?.categories.find(({ id }) => id === notice.category_id)?.name}
+        publisher={data?.publishers.find(({ id }) => id === notice.publisher_id)?.full_name}
+        attachments={data?.counts.get(notice.id) ?? 0} saved={data?.saved.has(notice.id)} busy={busy !== null}
+        onSave={() => {
+          if (!userId || busy) return;
+          setBusy(notice.id);
+          setMessage('');
+          void changeSaved(userId, notice.id, data?.saved.has(notice.id) ?? false)
+            .then(refresh).catch((failure) => setMessage(errorMessage(failure))).finally(() => setBusy(null));
+        }} />)}
+    </>
+  );
+
+  return (
+    <CampusScreen title="Campus feed" showBrand split={split}
+      headerAccessory={<View accessibilityLiveRegion="polite"
+        accessibilityLabel={subscribed ? 'Live updates connected' : 'Live updates reconnecting'} style={styles.live}>
+        <View style={[styles.dot, { backgroundColor: subscribed ? '#10B981' : '#64748B' }]} />
+        <Text style={cardStyles.meta}>Live</Text>
+      </View>}>
+      {split ? (
+        <View style={styles.columns}>
+          <ScrollView style={styles.feed} contentContainerStyle={styles.columnContent} keyboardShouldPersistTaps="handled">
+            {feed}
+          </ScrollView>
+          <ScrollView key={selectedId ?? 'empty'} style={styles.inspector} contentContainerStyle={styles.columnContent}>
+            {selectedId ? <AnnouncementDetail noticeId={selectedId} /> : (
+              <FormMessage message="Select a notice to view its details and version history." />
+            )}
+          </ScrollView>
+        </View>
+      ) : feed}
+    </CampusScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  live: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: layout.pillRadius,
+    paddingHorizontal: 10, paddingVertical: 2, backgroundColor: colors.bgSubtle },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  columns: { flex: 1, minHeight: 0, flexDirection: 'row', gap: spacing.sm },
+  feed: { flex: 3, minWidth: 0 },
+  inspector: { flex: 2, minWidth: 0, borderLeftWidth: layout.hairline, borderLeftColor: colors.bgSubtle,
+    paddingLeft: spacing.sm },
+  columnContent: { gap: spacing.sm, paddingBottom: spacing.sm },
+});
