@@ -1,9 +1,42 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import type { Announcement, Audience, Profile } from './database.types';
+import * as Clipboard from 'expo-clipboard';
+import { Platform } from 'react-native';
+import type { Announcement, Audience, Profile, Subject, SubjectPost } from './database.types';
 import { supabase } from './supabase';
 
-type LiveTable = 'announcements' | 'student_queries' | 'profiles' | 'announcement_attachments' | 'role_requests';
+type LiveTable =
+  | 'announcements'
+  | 'student_queries'
+  | 'profiles'
+  | 'announcement_attachments'
+  | 'role_requests'
+  | 'subjects'
+  | 'subject_enrollments'
+  | 'subject_posts'
+  | 'subject_post_attachments'
+  | 'subject_threads'
+  | 'subject_messages'
+  | 'subject_submissions';
+
+export const ALLOWED_STUDENT_COURSE_CODES = new Set(['MSCI-DS', 'MSC-DS', 'MSC-AI', 'MCA']);
+
+export function courseMaxYears(code: string) {
+  return code === 'MSCI-DS' ? 5 : 2;
+}
+
+const ORDINAL_YEARS = ['1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year'];
+export function yearLabel(year: number) {
+  return ORDINAL_YEARS[year - 1] ?? `Year ${year}`;
+}
+
+export async function copyToClipboard(text: string) {
+  if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  await Clipboard.setStringAsync(text);
+}
 
 export function useCampusData<T>(
   load: (signal: AbortSignal) => Promise<T>,
@@ -82,13 +115,14 @@ export function rows<T>({ data, error }: { data: T | null; error: { message: str
   return data;
 }
 
-export const campusAudience: Audience = { department_id: null, course_id: null, semester: null };
+export const campusAudience: Audience = { department_id: null, course_id: null, year: null, semester: null };
 export const noticeLive = ['announcements', 'announcement_attachments'] as const;
 
 export function relevant(notice: Partial<Audience>, audience: Audience) {
   return (!notice.department_id || notice.department_id === audience.department_id) &&
     (!notice.course_id || notice.course_id === audience.course_id) &&
-    (!notice.semester || notice.semester === audience.semester);
+    (!notice.year || !audience.year || notice.year === audience.year) &&
+    (!notice.semester || !audience.semester || notice.semester === audience.semester);
 }
 
 export function canEditNotice(profile: Profile | null, notice: Announcement) {
@@ -125,6 +159,14 @@ export const noticeList = (signal: AbortSignal) => allRows((from, to) =>
   supabase.from('announcements').select('*').order('created_at', { ascending: false })
     .order('id').range(from, to).abortSignal(signal));
 
+export const subjectList = (signal: AbortSignal): Promise<Subject[]> => allRows((from, to) =>
+  supabase.from('subjects').select('*').order('created_at', { ascending: false })
+    .order('id').range(from, to).abortSignal(signal));
+
+export const subjectPostsList = (signal: AbortSignal): Promise<SubjectPost[]> => allRows((from, to) =>
+  supabase.from('subject_posts').select('*').order('created_at', { ascending: false })
+    .order('id').range(from, to).abortSignal(signal));
+
 export const directory = (signal: AbortSignal) => allRows((from, to) =>
   supabase.from('profiles').select('id, full_name, designation').order('id').range(from, to).abortSignal(signal));
 
@@ -154,4 +196,14 @@ const campusDayFormatter = new Intl.DateTimeFormat('en-CA', {
 export function campusDay(value: string | Date) {
   const parts = campusDayFormatter.formatToParts(new Date(value));
   return ['year', 'month', 'day'].map((part) => parts.find(({ type }) => type === part)?.value).join('-');
+}
+
+export function campusTime(value: string | Date) {
+  const d = new Date(value);
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(d);
+  const hh = parts.find(({ type }) => type === 'hour')?.value ?? '00';
+  const mm = parts.find(({ type }) => type === 'minute')?.value ?? '00';
+  return `${hh}:${mm}`;
 }

@@ -3,11 +3,20 @@ import { useRef, useState } from 'react';
 import { Text } from 'react-native';
 
 import { BouncyPressable } from '../../components/ui/BouncyPressable';
-import { Field, FormMessage, Submit, formStyles } from '../../components/ui/Form';
+import { Field, FormMessage, Option, Options, Submit, formStyles } from '../../components/ui/Form';
 import { supabase } from '../../lib/supabase';
 import { CampusScreen } from '../../components/ui/CampusScreen';
 
+type LoginRole = 'student' | 'faculty' | 'office_staff';
+
+const roleHints: Record<LoginRole, string> = {
+  student: 'Access your enrolled subject classrooms, campus feed, and calendar.',
+  faculty: 'Manage subject classrooms, deadlines, and course updates.',
+  office_staff: 'Publish campus-wide notices and triage student queries.',
+};
+
 export default function Login() {
+  const [role, setRole] = useState<LoginRole>('student');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -37,7 +46,13 @@ export default function Login() {
   }
 
   return (
-    <CampusScreen auth title="Sign in" description="Campus announcements, deadlines, and answers in one place.">
+    <CampusScreen auth title="Sign in" description="Campus announcements, subject classrooms, deadlines, and answers in one place.">
+      <Options label="Sign in as">
+        <Option label="Student" selected={role === 'student'} onPress={() => setRole('student')} />
+        <Option label="Faculty" selected={role === 'faculty'} onPress={() => setRole('faculty')} />
+        <Option label="Office Staff" selected={role === 'office_staff'} onPress={() => setRole('office_staff')} />
+      </Options>
+      <FormMessage message={roleHints[role]} />
       <Field label="Email" error={showValidation ? emailError : undefined} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email"
         keyboardType="email-address" editable={!busy} />
       <Field label="Password" error={showValidation ? passwordError : undefined} value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password"

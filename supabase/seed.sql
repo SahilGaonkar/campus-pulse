@@ -70,12 +70,12 @@ begin
   end if;
 
   insert into public.announcements
-    (id, title, body, category_id, publisher_id, department_id, course_id, semester, event_date, event_time, location, conflict_key)
+    (id, title, body, category_id, publisher_id, department_id, course_id, semester, event_date, event_time, location)
   values
     ('20260000-0000-4000-8000-000000000002', 'Internal Assessment — Sem 5', 'The department timetable lists this sitting for the first internal assessment. Bring a calculator and your campus ID.',
-     exams_id, faculty_id, cs_id, msc_id, 5, assessment_date, '09:30', 'B-204', 'sem5-internal-assessment'),
+     exams_id, faculty_id, cs_id, msc_id, 5, assessment_date, '09:30', 'B-204'),
     ('20260000-0000-4000-8000-000000000003', 'Internal Assessment — Sem 5 (Examination Cell)', 'The Examination Cell confirms the revised sitting for the first internal assessment. Report 20 minutes early with your campus ID.',
-     exams_id, exam_id, cs_id, msc_id, 5, assessment_date + 2, '09:30', 'Exam Hall A', 'sem5-internal-assessment')
+     exams_id, exam_id, cs_id, msc_id, 5, assessment_date, '09:30', 'Exam Hall A')
   on conflict (id) do nothing;
 
   insert into public.announcements

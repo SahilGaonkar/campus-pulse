@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocalSearchParams } from 'expo-router';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { AnnouncementCard, styles } from '../../components/announcements/AnnouncementCard';
 import { AttachmentList } from '../../components/announcements/AttachmentList';
 import { VersionHistoryTimeline } from '../../components/announcements/VersionHistoryTimeline';
 import { DetailSkeleton } from '../../components/ui/Skeleton';
 import { CampusScreen } from '../../components/ui/CampusScreen';
 import { FormMessage, formStyles } from '../../components/ui/Form';
-import { allRows, canEditNotice, catalog, directory, errorMessage, noticeLive, rows, useCampusData } from '../../lib/campus';
+import { allRows, canEditNotice, catalog, directory, errorMessage, noticeLive, rows, useCampusData, yearLabel } from '../../lib/campus';
 import { authorityLabels } from '../../lib/conflictDetector';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
+import { layout, spacing, statusColors, typography } from '../../theme/tokens';
 
 export default function AnnouncementDetail({ noticeId }: { noticeId?: string } = {}) {
   const params = useLocalSearchParams<{ id: string }>();
@@ -43,6 +44,7 @@ export default function AnnouncementDetail({ noticeId }: { noticeId?: string } =
   const notice = data?.notice;
   const labels = new Map([...data?.categories ?? [], ...data?.courses ?? [], ...data?.departments ?? []].map(({ id, name }) => [id, name]));
   const publisher = data?.people.find((person) => person.id === notice?.publisher_id);
+  const deadlinePassed = Boolean(notice?.deadline_at && Date.now() > new Date(notice.deadline_at).getTime());
 
   const detail = (
     <>
@@ -51,18 +53,24 @@ export default function AnnouncementDetail({ noticeId }: { noticeId?: string } =
       {notice && data && <>
         <AnnouncementCard notice={notice} category={labels.get(notice.category_id)}
           publisher={publisher?.full_name} attachments={data.attachments.length} staticTitle />
+        {deadlinePassed ? (
+          <View style={detailStyles.closedBanner}>
+            <Text style={detailStyles.closedText}>Deadline passed — submissions/uploads are closed</Text>
+          </View>
+        ) : null}
         <View style={formStyles.panel}>
           <Text style={formStyles.body}>{notice.body}</Text>
           <View style={styles.line}>
             {Object.entries({
               Department: labels.get(notice.department_id ?? '') ?? 'All departments',
               Course: labels.get(notice.course_id ?? '') ?? 'All courses',
+              Year: notice.year ? yearLabel(notice.year) : 'All years',
               Semester: notice.semester ?? 'All semesters',
               'Event date': notice.event_date, 'Event time': notice.event_time, Room: notice.location,
               Deadline: notice.deadline_at && new Date(notice.deadline_at).toLocaleString(),
               Published: new Date(notice.created_at).toLocaleString(), Updated: new Date(notice.updated_at).toLocaleString(),
               Expires: notice.expires_at && new Date(notice.expires_at).toLocaleString(),
-              'Conflict key': notice.conflict_key, Version: notice.version_number, Views: notice.view_count,
+              Version: notice.version_number, Views: notice.view_count,
             }).map(([label, value]) => <View key={label} style={{ minWidth: 140, flexGrow: 1 }}>
               <Text style={formStyles.label}>{label}</Text><Text style={styles.meta}>{value ?? '—'}</Text>
             </View>)}
@@ -75,7 +83,7 @@ export default function AnnouncementDetail({ noticeId }: { noticeId?: string } =
           <Text style={styles.meta}>Authority level {notice.authority_level} · {authorityLabels[notice.authority_level - 1]}</Text>
         </View>
         {canEditNotice(profile, notice) && <Link href={{ pathname: '/announcement/editor', params: { id } }}
-          style={formStyles.link}>Edit Announcement</Link>}
+          style={formStyles.link}>Edit Announcement / Extend Deadline</Link>}
         <AttachmentList attachments={data.attachments} />
         <VersionHistoryTimeline versions={data.versions} labels={labels}
           names={new Map(data.people.map(({ id, full_name }) => [id, full_name]))} />
@@ -87,3 +95,13 @@ export default function AnnouncementDetail({ noticeId }: { noticeId?: string } =
     <CampusScreen includeBottom title="Announcement" backHref="/(tabs)">{detail}</CampusScreen>
   );
 }
+
+const detailStyles = StyleSheet.create({
+  closedBanner: {
+    backgroundColor: statusColors.expired.background,
+    borderRadius: layout.controlRadius,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  closedText: { color: statusColors.expired.text, fontFamily: typography.heading, fontSize: 13 },
+});

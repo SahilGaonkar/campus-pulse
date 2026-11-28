@@ -19,7 +19,8 @@ export default function Publish() {
   return (
     <CampusScreen title="Publishing">
       {!allowed ? <FormMessage message="Pending Admin Verification" /> : <>
-        <Link href="/announcement/editor" style={formStyles.link}>Create announcement</Link>
+        <FormMessage message="General campus & department-wide announcements. For subject-specific updates and assignments, publish inside your Subject Classroom." />
+        <Link href="/announcement/editor" style={formStyles.link}>Create general announcement</Link>
         {loading && <SkeletonCards />}
         {(message || error) && <FormMessage error message={message || error} />}
         {!loading && !error && !data?.some((notice) => canEditNotice(profile, notice)) &&

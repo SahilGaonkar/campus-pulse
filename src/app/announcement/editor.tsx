@@ -1,23 +1,33 @@
 import { useCallback, useRef, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import * as DocumentPicker from 'expo-document-picker';
-import { File } from 'expo-file-system';
-import { isMatch } from 'date-fns';
+import type * as DocumentPicker from 'expo-document-picker';
 import { Text, View } from 'react-native';
+
+import { ConflictAlertBanner } from '../../components/announcements/ConflictAlertBanner';
 import { AudienceFields } from '../../components/ui/AudienceFields';
-import { SkeletonCards } from '../../components/ui/Skeleton';
 import { CampusScreen } from '../../components/ui/CampusScreen';
+import { DatePickerField, TimePickerField } from '../../components/ui/DateTimePickerField';
 import { Field, FormMessage, Option, Options, Submit, formStyles } from '../../components/ui/Form';
-import { campusAudience, campusDay, canEditNotice, catalog, errorMessage, rows, useCampusData } from '../../lib/campus';
+import { SkeletonCards } from '../../components/ui/Skeleton';
+import {
+  campusAudience,
+  campusDay,
+  campusTime,
+  canEditNotice,
+  catalog,
+  errorMessage,
+  noticeList,
+  rows,
+  subjectList,
+  subjectPostsList,
+  useCampusData,
+} from '../../lib/campus';
+import { findConflictsForDraft, toScheduleItems, type BatchScheduleItem } from '../../lib/conflictDetector';
 import type { Announcement, Audience } from '../../lib/database.types';
+import { pickDocuments, readAssetBytes } from '../../lib/fileUpload';
 import { supabase } from '../../lib/supabase';
 import { canPublish, useAuth } from '../../providers/AuthProvider';
 
-const fields = [
-  ['title', 'Title'], ['event_date', 'Event date (YYYY-MM-DD)'], ['event_time', 'Event time (HH:mm)'],
-  ['location', 'Room / location'], ['deadline_at', 'Deadline date (YYYY-MM-DD, campus time)'],
-  ['conflict_key', 'Conflict key (optional)'], ['body', 'Body'],
-] as const;
 const limit = 20 * 1024 * 1024;
 type PendingFile = { asset: DocumentPicker.DocumentPickerAsset; key: string; uploaded: boolean };
 
@@ -27,11 +37,15 @@ export default function Editor() {
   const allowed = canPublish(profile);
   const load = useCallback(async (signal: AbortSignal) => {
     if (!allowed) return null;
-    const [reference, notice] = await Promise.all([
+    const [reference, notice, allNotices, allSubjectPosts, allSubjects] = await Promise.all([
       catalog(signal),
       id ? supabase.from('announcements').select('*').eq('id', id).abortSignal(signal).single().then(rows) : null,
+      noticeList(signal),
+      subjectPostsList(signal),
+      subjectList(signal),
     ]);
-    return { ...reference, notice };
+    const scheduleItems = toScheduleItems(allNotices, allSubjectPosts, allSubjects);
+    return { ...reference, notice, scheduleItems };
   }, [allowed, id]);
   const { data, error, loading } = useCampusData(load);
   return (
@@ -39,7 +53,7 @@ export default function Editor() {
       backHref={id ? { pathname: '/announcement/[id]', params: { id } } : '/publish'}>
       {!allowed && <FormMessage message={profile && profile.role !== 'student' ? 'Pending Admin Verification' : 'Publisher access required.'} />}
       {allowed && loading && <SkeletonCards />}
-      {error && <FormMessage message={error} error />}
+      {error ? <FormMessage message={error} error /> : null}
       {allowed && data && profile && (data.notice && !canEditNotice(profile, data.notice)
         ? <FormMessage message="You do not have permission to edit this announcement." error />
         : <Composer key={data.notice?.id ?? 'new'} {...data} publisher={profile.id}
@@ -48,26 +62,53 @@ export default function Editor() {
   );
 }
 
-function Composer({ notice, categories, departments, courses, publisher, lockDepartment }: Awaited<ReturnType<typeof catalog>> & {
-  notice: Announcement | null; publisher: string; lockDepartment: boolean;
+function Composer({ notice, categories, departments, courses, scheduleItems, publisher, lockDepartment }: Awaited<ReturnType<typeof catalog>> & {
+  notice: Announcement | null;
+  scheduleItems: BatchScheduleItem[];
+  publisher: string;
+  lockDepartment: boolean;
 }) {
   const router = useRouter();
-  const [values, setValues] = useState(() => ({
-    title: notice?.title ?? '', body: notice?.body ?? '', event_date: notice?.event_date ?? '',
-    event_time: notice?.event_time ?? '', location: notice?.location ?? '',
-    deadline_at: notice?.deadline_at ? campusDay(notice.deadline_at) : '',
-    conflict_key: notice?.conflict_key ?? '',
-  }));
+  const [title, setTitle] = useState(notice?.title ?? '');
+  const [body, setBody] = useState(notice?.body ?? '');
+  const [eventDate, setEventDate] = useState(notice?.event_date ?? '');
+  const [eventTime, setEventTime] = useState(notice?.event_time ?? '');
+  const [location, setLocation] = useState(notice?.location ?? '');
+  const [deadlineDate, setDeadlineDate] = useState(notice?.deadline_at ? campusDay(notice.deadline_at) : '');
+  const [deadlineTime, setDeadlineTime] = useState(notice?.deadline_at ? campusTime(notice.deadline_at) : '23:59');
   const [category, setCategory] = useState(notice?.category_id ?? '');
   const [audience, setAudience] = useState<Audience>(notice ? {
-    department_id: notice.department_id, course_id: notice.course_id, semester: notice.semester,
+    department_id: notice.department_id,
+    course_id: notice.course_id,
+    year: notice.year,
+    semester: notice.semester,
   } : campusAudience);
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [savedId, setSavedId] = useState<string>();
+  const [confirmConflict, setConfirmConflict] = useState(false);
   const committed = useRef<string | undefined>(undefined);
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  // Restrict general announcements from creating subject-level assignments here
+  const generalCategories = notice
+    ? categories
+    : categories.filter((c) => c.slug !== 'assignments');
+
+  const draftConflicts = eventDate
+    ? findConflictsForDraft(
+        {
+          id: notice?.id,
+          event_date: eventDate,
+          event_time: eventTime || null,
+          course_id: audience.course_id,
+          year: audience.year,
+          semester: audience.semester,
+        },
+        scheduleItems,
+      )
+    : [];
 
   async function pick() {
     if (busyRef.current) return;
@@ -75,10 +116,10 @@ function Composer({ notice, categories, departments, courses, publisher, lockDep
     setBusy(true);
     setError('');
     try {
-      const result = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
-      if (result.canceled) return;
-      if (result.assets.some((asset) => (asset.size ?? 0) > limit)) throw new Error('Each attachment must be 20 MB or smaller.');
-      setFiles((previous) => [...previous, ...result.assets.map((asset, index) => ({
+      const picked = await pickDocuments({ multiple: true });
+      if (!picked.length) return;
+      if (picked.some((asset) => (asset.size ?? 0) > limit)) throw new Error('Each attachment must be 20 MB or smaller.');
+      setFiles((previous) => [...previous, ...picked.map((asset, index) => ({
         asset, key: Date.now() + '-' + Math.random().toString(36).slice(2) + '-' + index, uploaded: false,
       }))]);
     } catch (failure) { setError(errorMessage(failure)); }
@@ -87,34 +128,42 @@ function Composer({ notice, categories, departments, courses, publisher, lockDep
 
   async function save() {
     if (busyRef.current) return;
+    setError('');
+    if (!committed.current) {
+      const cleanTitle = title.trim();
+      const cleanBody = body.trim();
+      if (!cleanTitle || !cleanBody || !category) {
+        setError('Enter a title and body, and choose a category.');
+        return;
+      }
+      if (draftConflicts.length > 0 && !confirmConflict) {
+        setConfirmConflict(true);
+        setError('Batch-time conflict detected! Review the conflicting notice(s) below and press Publish again to proceed.');
+        return;
+      }
+    }
+
     busyRef.current = true;
     setBusy(true);
-    setError('');
     try {
       let id = committed.current;
       if (!id) {
-        const title = values.title.trim();
-        const body = values.body.trim();
-        if (!title || !body || !category) throw new Error('Enter a title and body, and choose a category.');
-        for (const value of [values.event_date, values.deadline_at]) {
-          if (value && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !isMatch(value, 'yyyy-MM-dd'))) {
-            throw new Error('Enter a valid date in YYYY-MM-DD format.');
-          }
-        }
-        if (values.event_time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(values.event_time) && values.event_time !== notice?.event_time) {
-          throw new Error('Enter a 24-hour time in HH:mm format.');
-        }
+        const deadlineAt = deadlineDate
+          ? new Date(`${deadlineDate}T${deadlineTime || '23:59'}:00+05:30`).toISOString()
+          : null;
         const payload = {
-          title, body, category_id: category, ...audience,
-          event_date: values.event_date || null, event_time: values.event_time || null,
-          location: values.location.trim() || null, conflict_key: values.conflict_key.trim() || null,
-          deadline_at: values.deadline_at === (notice?.deadline_at
-            ? campusDay(notice.deadline_at) : '')
-            ? notice?.deadline_at ?? null : values.deadline_at ? new Date(values.deadline_at + 'T23:59:59+05:30').toISOString() : null,
+          title: title.trim(),
+          body: body.trim(),
+          category_id: category,
+          ...audience,
+          event_date: eventDate || null,
+          event_time: eventTime || null,
+          location: location.trim() || null,
+          deadline_at: deadlineAt,
         };
         const result = notice
           ? await supabase.from('announcements').update(payload).eq('id', notice.id)
-            .eq('version_number', notice.version_number).select('id').maybeSingle()
+              .eq('version_number', notice.version_number).select('id').maybeSingle()
           : await supabase.from('announcements').insert({ ...payload, publisher_id: publisher }).select('id').single();
         if (result.error) throw result.error;
         if (!result.data) throw new Error('This announcement changed. Reopen it before editing.');
@@ -130,9 +179,9 @@ function Composer({ notice, categories, departments, courses, publisher, lockDep
         const url = bucket.getPublicUrl(path).data.publicUrl;
         let bytes = asset.size ?? null;
         if (!pending.uploaded) {
-          const buffer = await (asset.file ?? new File(asset.uri)).arrayBuffer();
-          if (buffer.byteLength > limit) throw new Error(asset.name + ' exceeds 20 MB.');
-          bytes = buffer.byteLength;
+          const { data: buffer, byteLength, safeName: cleanSafeName } = await readAssetBytes(asset);
+          if (byteLength > limit) throw new Error(asset.name + ' exceeds 20 MB.');
+          bytes = byteLength;
           const upload = await bucket.upload(path, buffer, {
             contentType: asset.mimeType || 'application/octet-stream', upsert: true,
           });
@@ -158,26 +207,46 @@ function Composer({ notice, categories, departments, courses, publisher, lockDep
 
   return (
     <View style={formStyles.panel}>
+      <FormMessage message="General campus & department-wide announcements only. Subject-specific assignments, syllabus, and class updates must be published inside that Subject's Classroom." />
       {!savedId && <>
-        <Field label="Title" value={values.title} maxLength={200} onChangeText={(title) => setValues({ ...values, title })} />
+        <Field label="Title" value={title} maxLength={200} onChangeText={setTitle} />
         <Options label="Category">
-          {categories.map(({ id, name }) => <Option key={id} label={name} selected={id === category} onPress={() => setCategory(id)} />)}
+          {generalCategories.map(({ id, name }) => <Option key={id} label={name} selected={id === category} onPress={() => setCategory(id)} />)}
         </Options>
         {!lockDepartment && <Option label="All Campus" selected={Object.values(audience).every((value) => value === null)}
-          onPress={() => setAudience(campusAudience)} />}
-        <AudienceFields audience={audience} onChange={setAudience} departments={departments} courses={courses} lockDepartment={lockDepartment} />
-        {fields.slice(1).map(([key, label]) => <Field key={key} label={label} value={values[key]} multiline={key === 'body'}
-          maxLength={key === 'body' ? 20000 : 200} onChangeText={(value) => setValues({ ...values, [key]: value })} />)}
+          onPress={() => { setAudience(campusAudience); setConfirmConflict(false); }} />}
+        <AudienceFields audience={audience} onChange={(next) => { setAudience(next); setConfirmConflict(false); }} departments={departments} courses={courses} lockDepartment={lockDepartment} />
+        <DatePickerField label="Event Date (optional)" value={eventDate} onChange={(v) => { setEventDate(v); setConfirmConflict(false); }} />
+        <TimePickerField label="Event Time (optional)" value={eventTime} onChange={(v) => { setEventTime(v); setConfirmConflict(false); }} />
+        <Field label="Room / location (optional)" value={location} maxLength={200} onChangeText={setLocation} />
+        <DatePickerField label="Deadline Date (optional)" value={deadlineDate} onChange={setDeadlineDate} />
+        {deadlineDate ? (
+          <TimePickerField label="Deadline Time" value={deadlineTime} onChange={setDeadlineTime} allowClear={false} />
+        ) : null}
+        <Field label="Body" value={body} multiline maxLength={20000} onChangeText={setBody} />
       </>}
+      {draftConflicts.length > 0 ? (
+        <ConflictAlertBanner
+          title="Batch-time conflict detected"
+          conflicts={[{
+            key: 'draft-conflict',
+            label: `${eventDate}${eventTime ? ' · ' + eventTime : ''} overlaps with existing schedule:`,
+            notices: draftConflicts,
+          }]}
+        />
+      ) : null}
       <Submit label="Attach PDF or file" onPress={() => void pick()} disabled={busy} />
       {files.map(({ asset, key, uploaded }) => <View key={key} style={{ gap: 8 }}>
         <Text style={formStyles.body}>{asset.name}</Text>
         {!uploaded && <Submit label="Remove file" disabled={busy}
           onPress={() => setFiles((previous) => previous.filter((entry) => entry.key !== key))} />}
       </View>)}
-      {error && <FormMessage error message={error} />}
-      <Submit label={busy ? 'Working…' : savedId ? 'Retry attachments' : notice ? 'Save changes' : 'Publish announcement'}
-        disabled={busy} onPress={() => void save()} />
+      {error ? <FormMessage error message={error} /> : null}
+      <Submit
+        label={busy ? 'Working…' : savedId ? 'Retry attachments' : confirmConflict ? 'Confirm & Publish Anyway' : notice ? 'Save changes' : 'Publish announcement'}
+        disabled={busy}
+        onPress={() => void save()}
+      />
     </View>
   );
 }

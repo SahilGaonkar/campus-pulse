@@ -16,6 +16,7 @@ export type Profile = {
   designation: string | null;
   department_id: string | null;
   course_id: string | null;
+  year: number | null;
   semester: number | null;
   notification_prefs: Record<string, boolean>;
   created_at: string;
@@ -32,10 +33,90 @@ export type RoleRequest = {
   staff_id: string;
   designation: string;
   department_id: string;
+  scope_details: string | null;
   status: 'pending' | 'approved' | 'rejected';
   reviewed_by: string | null;
   created_at: string;
   reviewed_at: string | null;
+};
+
+export type Subject = {
+  id: string;
+  code: string;
+  title: string;
+  course_id: string;
+  year: number;
+  semester: number;
+  faculty_id: string;
+  join_code: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SubjectEnrollment = {
+  subject_id: string;
+  student_id: string;
+  joined_at: string;
+};
+
+export type SubjectPostType = 'announcement' | 'assignment' | 'syllabus' | 'exam';
+
+export type SubjectPost = {
+  id: string;
+  subject_id: string;
+  author_id: string;
+  post_type: SubjectPostType;
+  title: string;
+  body: string;
+  event_date: string | null;
+  event_time: string | null;
+  location: string | null;
+  deadline_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SubjectThread = {
+  id: string;
+  subject_id: string;
+  author_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  is_edited?: boolean;
+};
+
+export type SubjectMessage = {
+  id: string;
+  thread_id: string;
+  author_id: string;
+  body: string;
+  created_at: string;
+  updated_at?: string;
+  is_edited?: boolean;
+};
+
+export type SubjectPostAttachment = {
+  id: string;
+  post_id: string;
+  file_name: string;
+  file_url: string;
+  file_size_bytes: number | null;
+  mime_type: string | null;
+  created_at: string;
+};
+
+export type SubjectSubmission = {
+  id: string;
+  post_id: string;
+  student_id: string;
+  file_name: string;
+  file_url: string;
+  file_size_bytes: number | null;
+  mime_type: string | null;
+  notes: string | null;
+  submitted_at: string;
 };
 
 export type Database = {
@@ -45,7 +126,7 @@ export type Database = {
       courses: Table<Course>;
       profiles: Table<Profile>;
       role_requests: Table<RoleRequest,
-        Pick<RoleRequest, 'user_id' | 'requested_role' | 'staff_id' | 'designation' | 'department_id'>,
+        Pick<RoleRequest, 'user_id' | 'requested_role' | 'staff_id' | 'designation' | 'department_id'> & { scope_details?: string | null },
         Pick<RoleRequest, 'status'>>;
       categories: Table<Category>;
       announcements: Table<Announcement>;
@@ -53,9 +134,20 @@ export type Database = {
       announcement_attachments: Table<Attachment>;
       saved_deadlines: Table<{ user_id: string; announcement_id: string; created_at: string }>;
       student_queries: Table<StudentQuery>;
+      subjects: Table<Subject, Pick<Subject, 'code' | 'title' | 'course_id' | 'year' | 'semester' | 'faculty_id'>>;
+      subject_enrollments: Table<SubjectEnrollment>;
+      subject_posts: Table<SubjectPost>;
+      subject_post_attachments: Table<SubjectPostAttachment>;
+      subject_threads: Table<SubjectThread>;
+      subject_messages: Table<SubjectMessage>;
+      subject_submissions: Table<SubjectSubmission>;
     };
     Views: Record<never, never>;
-    Functions: { increment_view: { Args: { p_announcement_id: string }; Returns: undefined } };
+    Functions: {
+      increment_view: { Args: { p_announcement_id: string }; Returns: undefined };
+      join_subject_by_code: { Args: { p_join_code: string }; Returns: string };
+      regenerate_subject_join_code: { Args: { p_subject_id: string }; Returns: string };
+    };
     Enums: { user_role: UserRole };
     CompositeTypes: Record<never, never>;
   };
@@ -64,12 +156,12 @@ export type Database = {
 export type Category = { id: string; name: string; slug: string; icon: string; color_hex: string; sort_order: number };
 export type AnnouncementStatus = 'current' | 'updated' | 'expired' | 'archived';
 export type QueryStatus = 'pending' | 'in_review' | 'resolved';
-export type Audience = Pick<Profile, 'department_id' | 'course_id' | 'semester'>;
+export type Audience = Pick<Profile, 'department_id' | 'course_id' | 'year' | 'semester'>;
 export type Announcement = Audience & {
   id: string; title: string; body: string; category_id: string; publisher_id: string;
   event_date: string | null; event_time: string | null; location: string | null;
   deadline_at: string | null; expires_at: string | null; status: AnnouncementStatus;
-  authority_level: number; conflict_key: string | null; version_number: number;
+  authority_level: number; version_number: number;
   last_change_summary: string | null; view_count: number; created_at: string; updated_at: string;
 };
 export type Attachment = {

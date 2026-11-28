@@ -102,7 +102,7 @@ function ProfileContent({ profile, refreshProfile }: { profile: CampusProfile; r
           <Text style={formStyles.subheading}>Academic filters</Text>
           <AudienceFields audience={audience} departments={data.departments} courses={data.courses}
             lockDepartment={profile.role !== 'student' && profile.role !== 'admin'} onChange={(value) => setAudienceDraft({
-              department_id: value.department_id, course_id: value.course_id, semester: value.semester,
+              department_id: value.department_id, course_id: value.course_id, year: value.year, semester: value.semester,
             })} />
           <Text style={formStyles.subheading}>Notification preferences</Text>
           {data.categories.map(({ slug, name }) => <View key={slug} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 }}>

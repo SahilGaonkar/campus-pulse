@@ -87,7 +87,7 @@ export default function Feed() {
             <Option key={id} label={name} selected={category === id} onPress={() => setCategory(id)} />)}
         </View>
       </ScrollView>}
-      <ConflictAlertBanner conflicts={detectConflicts(audience)} />
+      <ConflictAlertBanner conflicts={detectConflicts(audience, [], [], data?.courses ?? [])} />
       {(error || message) && <FormMessage message={message || error} error />}
       {loading && !data && <FeedSkeleton />}
       {!loading && !error && !matches.length && <FormMessage message="No notices match these filters." />}

@@ -6,7 +6,7 @@ import { ConflictAlertBanner } from '../../components/announcements/ConflictAler
 import { SkeletonCards } from '../../components/ui/Skeleton';
 import { CampusScreen } from '../../components/ui/CampusScreen';
 import { Field, FormMessage, Options, Option, Submit, formStyles } from '../../components/ui/Form';
-import { allRows, changeNoticeStatus, errorMessage, noticeList, rows, useCampusData } from '../../lib/campus';
+import { allRows, catalog, changeNoticeStatus, errorMessage, noticeList, rows, subjectList, subjectPostsList, useCampusData } from '../../lib/campus';
 import { detectConflicts } from '../../lib/conflictDetector';
 import type { Profile, UserRole } from '../../lib/database.types';
 import { supabase } from '../../lib/supabase';
@@ -29,10 +29,13 @@ export default function Admin() {
   const [busy, setBusy] = useState(false);
   const load = useCallback(async (signal: AbortSignal) => {
     if (!admin) return null;
-    const [users, notices, open, requests, departments] = await Promise.all([
+    const [users, notices, subjectPosts, subjects, reference, open, requests, departments] = await Promise.all([
       allRows((from, to) => supabase.from('profiles').select('id, full_name, email, role, is_verified')
         .order('full_name').order('id').range(from, to).abortSignal(signal)),
       noticeList(signal),
+      subjectPostsList(signal),
+      subjectList(signal),
+      catalog(signal),
       supabase.from('student_queries').select('id', { count: 'exact', head: true })
         .neq('status', 'resolved').abortSignal(signal),
       allRows((from, to) => supabase.from('role_requests').select('*').eq('status', 'pending')
@@ -43,7 +46,7 @@ export default function Admin() {
     const applicants = new Map(users.map((user) => [user.id, user]));
     const departmentNames = new Map(rows(departments).map(({ id, name }) => [id, name]));
     return {
-      users, notices, open: open.count ?? 0,
+      users, notices, subjectPosts, subjects, courses: reference.courses, open: open.count ?? 0,
       requests: requests.map((request) => ({
         ...request, applicant: applicants.get(request.user_id), department: departmentNames.get(request.department_id),
       })),
@@ -79,7 +82,7 @@ export default function Admin() {
 
   if (!admin) return <CampusScreen title="Admin"><FormMessage message="Administrator access required." /></CampusScreen>;
   const users = data?.users.filter(({ full_name, email }) => (full_name + ' ' + email).toLowerCase().includes(search.trim().toLowerCase()));
-  const notices = data?.notices.filter(({ title, conflict_key }) => (title + ' ' + (conflict_key ?? '')).toLowerCase().includes(noticeSearch.trim().toLowerCase()));
+  const notices = data?.notices.filter(({ title, body }) => (title + ' ' + body).toLowerCase().includes(noticeSearch.trim().toLowerCase()));
 
   return (
     <CampusScreen title="System admin">
@@ -96,6 +99,7 @@ export default function Admin() {
           <Text style={formStyles.body}>Designation · {request.designation}</Text>
           <Text style={formStyles.body}>Department · {request.department ?? 'Unavailable'}</Text>
           <Text style={formStyles.body}>Requested role · {grantLabels[request.requested_role]}</Text>
+          {request.scope_details ? <Text style={formStyles.body}>Scope · {request.scope_details}</Text> : null}
           <View style={styles.line}>
             <Submit label="Approve" disabled={busy} onPress={() => void review(request.id, 'approved')} />
             <Submit label="Reject" disabled={busy} onPress={() => void review(request.id, 'rejected')} />
@@ -134,8 +138,8 @@ export default function Admin() {
                 onPress={() => void update(user, { is_verified: !user.is_verified })} disabled={busy} />}
           </View>)}
         </> : <>
-          <ConflictAlertBanner conflicts={detectConflicts(data.notices)} />
-          <Field label="Find notices by title or conflict key" value={noticeSearch} onChangeText={setNoticeSearch} />
+          <ConflictAlertBanner conflicts={detectConflicts(data.notices, data.subjectPosts, data.subjects, data.courses)} />
+          <Field label="Find notices by title or text" value={noticeSearch} onChangeText={setNoticeSearch} />
           {!notices?.length && <FormMessage message="No matching notices." />}
           {notices?.map((notice) => <View key={notice.id} style={{ gap: 8 }}>
             <AnnouncementCard notice={notice} />

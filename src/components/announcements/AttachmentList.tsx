@@ -8,7 +8,15 @@ import type { Attachment } from '../../lib/database.types';
 import { supabase } from '../../lib/supabase';
 import { FormMessage, Submit, formStyles } from '../ui/Form';
 
-export function AttachmentList({ attachments }: { attachments: Attachment[] }) {
+type AttachmentItem = {
+  id: string;
+  file_name: string;
+  file_url: string;
+  file_size_bytes?: number | null;
+  mime_type?: string | null;
+};
+
+export function AttachmentList({ attachments, title = 'Attachments' }: { attachments: AttachmentItem[]; title?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -20,7 +28,7 @@ export function AttachmentList({ attachments }: { attachments: Attachment[] }) {
     return url;
   }
 
-  async function open(attachment: Attachment, share: boolean) {
+  async function open(attachment: AttachmentItem, share: boolean) {
     setBusy(true);
     setError('');
     let file: File | undefined;
@@ -44,14 +52,14 @@ export function AttachmentList({ attachments }: { attachments: Attachment[] }) {
 
   return (
     <View style={formStyles.panel}>
-      <Text style={formStyles.subheading}>Attachments</Text>
+      <Text style={formStyles.subheading}>{title}</Text>
       {!attachments.length && <FormMessage message="No attachments." />}
       {attachments.map((attachment) => <View key={attachment.id} style={{ gap: 8 }}>
         <Text style={formStyles.label}>{attachment.file_name}</Text>
         <Submit label="Open attachment" disabled={busy} onPress={() => void open(attachment, false)} />
         {Platform.OS !== 'web' && <Submit label="Download / share" disabled={busy} onPress={() => void open(attachment, true)} />}
       </View>)}
-      {error && <FormMessage error message={error} />}
+      {error ? <FormMessage error message={error} /> : null}
     </View>
   );
 }

@@ -147,7 +147,18 @@ for each row execute function campus_private.handle_role_request_review();
 do $$
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    alter publication supabase_realtime add table public.role_requests;
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'announcement_attachments'
+    ) then
+      alter publication supabase_realtime add table public.announcement_attachments;
+    end if;
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'role_requests'
+    ) then
+      alter publication supabase_realtime add table public.role_requests;
+    end if;
   end if;
 end;
 $$;
