@@ -119,7 +119,7 @@ export type SubjectSubmission = {
   submitted_at: string;
 };
 
-export type SubjectModerationAction = 'thread_edited' | 'thread_deleted' | 'message_edited' | 'message_deleted';
+export type SubjectModerationAction = 'thread_edited' | 'thread_deleted' | 'message_edited' | 'message_deleted' | 'submission_unsubmitted';
 
 export type SubjectModerationLog = {
   id: string;

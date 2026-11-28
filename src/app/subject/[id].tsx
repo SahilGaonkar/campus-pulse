@@ -409,6 +409,43 @@ export default function SubjectHub() {
     }
   }
 
+  async function handleUnsubmit(submission: { id: string; file_name: string; file_url: string }) {
+    if (busy) return;
+    confirmAction(
+      'Unsubmit Assignment',
+      `Are you sure you want to unsubmit "${submission.file_name}"? A record of this withdrawal will be sent to the instructor.`,
+      async () => {
+        setBusy(true);
+        setError('');
+        try {
+          const { error: delError } = await supabase
+            .from('subject_submissions')
+            .delete()
+            .eq('id', submission.id);
+          if (delError) throw delError;
+
+          // Attempt deleting from storage if URL matches
+          try {
+            const urlParts = submission.file_url.split('/subject-submissions/');
+            if (urlParts.length > 1) {
+              const storagePath = decodeURIComponent(urlParts[1].split('?')[0]);
+              await supabase.storage.from('subject-submissions').remove([storagePath]);
+            }
+          } catch {
+            // Non-critical if storage cleanup fails
+          }
+
+          setToast('Submission withdrawn. Notification logged for teacher.');
+          refresh();
+        } catch (failure) {
+          setError(errorMessage(failure));
+        } finally {
+          setBusy(false);
+        }
+      },
+    );
+  }
+
   async function handleCreateThread() {
     if (!subject || !profile || !threadTitle.trim() || busy) return;
     setBusy(true);
@@ -626,11 +663,29 @@ export default function SubjectHub() {
             {postSubmissions
               .filter((sub) => sub.student_id === profile?.id)
               .map((sub) => (
-                <BouncyPressable key={sub.id} onPress={() => void Linking.openURL(sub.file_url)}>
-                  <Text style={formStyles.link}>
-                    {sub.file_name} ({new Date(sub.submitted_at).toLocaleString()})
-                  </Text>
-                </BouncyPressable>
+                <View key={sub.id} style={styles.studentSubRow}>
+                  <BouncyPressable
+                    style={{ flex: 1 }}
+                    onPress={() => void Linking.openURL(sub.file_url)}
+                  >
+                    <Text style={formStyles.link} numberOfLines={1}>
+                      {sub.file_name}
+                    </Text>
+                    <Text style={cardStyles.meta}>
+                      Submitted {new Date(sub.submitted_at).toLocaleString()}
+                    </Text>
+                  </BouncyPressable>
+                  <BouncyPressable
+                    disabled={busy}
+                    onPress={() => void handleUnsubmit(sub)}
+                    style={styles.unsubmitBtn}
+                  >
+                    <Trash2 size={14} color={statusColors.expired.text} />
+                    <Text style={[formStyles.link, { color: statusColors.expired.text, fontSize: 13 }]}>
+                      Unsubmit
+                    </Text>
+                  </BouncyPressable>
+                </View>
               ))}
           </View>
         ) : null}
@@ -1029,7 +1084,7 @@ export default function SubjectHub() {
             <View style={{ gap: spacing.xs, marginTop: spacing.xs }}>
               {data.moderationLogs.map((log) => {
                 const actorName = peopleMap.get(log.actor_id) ?? 'Member';
-                const isDelete = log.action_type.endsWith('_deleted');
+                const isDelete = log.action_type.endsWith('_deleted') || log.action_type === 'submission_unsubmitted';
                 const actionLabel =
                   log.action_type === 'thread_edited'
                     ? 'Edited discussion topic'
@@ -1037,6 +1092,8 @@ export default function SubjectHub() {
                     ? 'Deleted discussion topic'
                     : log.action_type === 'message_edited'
                     ? 'Edited reply in'
+                    : log.action_type === 'submission_unsubmitted'
+                    ? 'Unsubmitted assignment file'
                     : 'Deleted reply in';
 
                 return (
@@ -1053,7 +1110,7 @@ export default function SubjectHub() {
 
                     {isDelete ? (
                       <Text style={[formStyles.body, { color: statusColors.expired.text, fontStyle: 'italic' }]}>
-                        Original text deleted: &quot;{log.previous_content}&quot;
+                        {log.action_type === 'submission_unsubmitted' ? 'Withdrawn ' : 'Original text deleted: '}&quot;{log.previous_content}&quot;
                       </Text>
                     ) : (
                       <View style={{ gap: 2, marginTop: 2 }}>
@@ -1159,6 +1216,23 @@ const styles = StyleSheet.create({
     borderRadius: layout.controlRadius,
     padding: spacing.xs,
     gap: 4,
+  },
+  studentSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+    gap: spacing.xs,
+  },
+  unsubmitBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: layout.controlRadius,
+    backgroundColor: statusColors.expired.background,
   },
   messageBubble: {
     backgroundColor: colors.bgSubtle,

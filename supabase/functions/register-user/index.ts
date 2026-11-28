@@ -90,25 +90,10 @@ Deno.serve(async (request) => {
       return json({ ok: true });
     }
 
-    // Faculty or Office Staff registration -> creates unverified account + routes to Admin role_requests queue
-    const { department_id, staff_id, designation, scope_details } = body;
-    if (
-      typeof department_id !== 'string' || !uuid.test(department_id)
-      || typeof staff_id !== 'string' || !staff_id.trim() || staff_id.trim().length > 160
-      || typeof designation !== 'string' || !designation.trim() || designation.trim().length > 160
-      || typeof scope_details !== 'string' || !scope_details.trim() || scope_details.trim().length > 500
-    ) {
-      return json({ error: 'Enter your department, staff ID, designation, and requested access scope.' }, 400);
-    }
-
-    const { data: dept, error: deptError } = await supabaseAdmin
-      .from('departments')
-      .select('id')
-      .eq('id', department_id)
-      .maybeSingle();
-    if (deptError) return json({ error: 'Registration is temporarily unavailable.' }, 503);
-    if (!dept) return json({ error: 'Select a valid department.' }, 400);
-
+    // Faculty or Office Staff registration:
+    // Teachers and staff do not need department or manual level/scope customization.
+    // Each faculty gets the standard scope, and each staff gets the standard scope.
+    // An unverified profile is created and routed to the Admin role_requests queue.
     const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
       email: email.trim(),
       password,
@@ -116,8 +101,6 @@ Deno.serve(async (request) => {
       user_metadata: {
         role: accountType,
         full_name: full_name.trim(),
-        department_id,
-        designation: designation.trim(),
       },
     });
 
@@ -130,10 +113,6 @@ Deno.serve(async (request) => {
     const { error: reqError } = await supabaseAdmin.from('role_requests').insert({
       user_id: created.user.id,
       requested_role: accountType,
-      staff_id: staff_id.trim(),
-      designation: designation.trim(),
-      department_id,
-      scope_details: scope_details.trim(),
       status: 'pending',
     });
 

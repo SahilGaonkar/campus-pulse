@@ -20,10 +20,6 @@ export default function Signup() {
   const [password, setPassword] = useState('');
   const [course, setCourse] = useState('');
   const [year, setYear] = useState<number>();
-  const [department, setDepartment] = useState('');
-  const [staffId, setStaffId] = useState('');
-  const [designation, setDesignation] = useState('');
-  const [scopeDetails, setScopeDetails] = useState('');
   const [departments, setDepartments] = useState<Department[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [catalogState, setCatalogState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -69,11 +65,6 @@ export default function Signup() {
         setError('Select your course and year.');
         return;
       }
-    } else {
-      if (!department || !staffId.trim() || !designation.trim() || !scopeDetails.trim()) {
-        setError('Select your department and enter your staff ID, designation, and requested access scope.');
-        return;
-      }
     }
 
     pending.current = true;
@@ -92,10 +83,6 @@ export default function Signup() {
             ...credentials,
             account_type: accountType,
             full_name: name.trim(),
-            department_id: department,
-            staff_id: staffId.trim(),
-            designation: designation.trim(),
-            scope_details: scopeDetails.trim(),
           };
 
       const { data, error: registrationError } = await supabase.functions.invoke<{ ok: true }>('register-user', { body });
@@ -167,20 +154,9 @@ export default function Signup() {
           )}
         </>}
 
-        {catalogState === 'ready' && accountType !== 'student' && <>
-          <FormMessage message="Staff requests are routed to the Admin approval queue. Publishing actions remain restricted until approved." />
-          <Options label="Department">
-            {departments.map(({ id, name: label }) => (
-              <Option key={id} label={label} selected={department === id} onPress={() => setDepartment(id)} />
-            ))}
-          </Options>
-          <Field label="Institutional Staff / Faculty ID" value={staffId} onChangeText={setStaffId} maxLength={160} editable={!busy} />
-          <Field label="Designation" placeholder={accountType === 'faculty' ? 'e.g. Assistant Professor' : 'e.g. Examination Coordinator'}
-            value={designation} onChangeText={setDesignation} maxLength={160} editable={!busy} />
-          <Field label="Requested level / department / role scope"
-            placeholder="Specify the subjects, batches, or office scope you need access to"
-            value={scopeDetails} onChangeText={setScopeDetails} multiline maxLength={500} editable={!busy} />
-        </>}
+        {catalogState === 'ready' && accountType !== 'student' && (
+          <FormMessage message="Standard faculty and staff roles are granted the same baseline institutional access scope. Your account will be submitted to the Admin approval queue." />
+        )}
 
         <Submit label={busy ? 'Creating account…' : accountType === 'student' ? 'Create student account →' : 'Submit access request →'}
           disabled={busy || catalogState !== 'ready'} onPress={() => void signup()} />
