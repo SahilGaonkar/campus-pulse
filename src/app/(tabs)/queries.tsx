@@ -16,9 +16,13 @@ const statusValues = Object.keys(statuses) as QueryStatus[];
 export default function Queries() {
   const { profile } = useAuth();
   const userId = profile?.id;
-  const student = profile?.role === 'student';
-  const triage = profile?.role === 'admin' || Boolean(profile?.is_verified &&
+  const isStudent = profile?.role === 'student';
+  const isAdmin = profile?.role === 'admin';
+  const isFacultyOrStaff = Boolean(profile && (profile.role === 'faculty' || profile.role === 'office_staff'));
+  // Triage queue: only admin and verified office_staff/coordinators
+  const triage = isAdmin || Boolean(profile?.is_verified &&
     (profile.role === 'dept_coordinator' || profile.role === 'office_staff'));
+
   const [filter, setFilter] = useState<QueryStatus>('pending');
   const [modal, setModal] = useState(false);
   const [category, setCategory] = useState('');
@@ -28,22 +32,28 @@ export default function Queries() {
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [userViewMode, setUserViewMode] = useState<'my' | 'triage'>(triage ? 'triage' : 'my');
+
   const load = useCallback(async (signal: AbortSignal) => {
-    if (!userId || (!student && !triage)) return null;
+    if (!userId) return null;
     const [queries, reference, notices, people] = await Promise.all([
       allRows((from, to) => {
         let query = supabase.from('student_queries').select('*');
-        query = triage ? query.eq('status', filter) : query.eq('student_id', userId);
+        if (triage && userViewMode === 'triage') {
+          query = query.eq('status', filter);
+        } else {
+          query = query.eq('student_id', userId);
+        }
         return query.order('updated_at', { ascending: false }).order('id').range(from, to).abortSignal(signal);
       }),
       catalog(signal), noticeList(signal), directory(signal),
     ]);
     return { queries, notices, people, ...reference };
-  }, [userId, student, triage, filter]);
+  }, [userId, triage, userViewMode, filter]);
   const { data, error, loading, refresh } = useCampusData(load, live);
 
   async function submit() {
-    if (!userId || !student || busy) return;
+    if (!userId || busy) return;
     setMessage('');
     if (!category || !subject.trim() || !description.trim()) {
       setMessage('Choose a category and enter a subject and description.');
@@ -69,20 +79,34 @@ export default function Queries() {
   const choices = data?.notices.filter(({ title }) => title.toLowerCase().includes(noticeSearch.trim().toLowerCase())).slice(0, 12);
 
   return (
-    <CampusScreen title={triage ? 'Front-desk triage' : 'Campus queries'}>
-      {!triage && !student && <FormMessage message="Query triage is available to verified front-desk staff, coordinators, and administrators." />}
-      {student && <Submit label="Submit a query" onPress={() => { setMessage(''); setModal(true); }} />}
-      {triage && <Options label="Queue status">
-        {statusValues.map((status) => <Option key={status} label={statuses[status]} selected={status === filter} onPress={() => setFilter(status)} />)}
-      </Options>}
-      {loading && (student || triage) && <QueriesSkeleton />}
+    <CampusScreen title={triage && userViewMode === 'triage' ? 'Front-desk triage' : 'Help & Queries'}>
+      {triage && (
+        <Options label="View">
+          <Option label="Triage Queue" selected={userViewMode === 'triage'} onPress={() => setUserViewMode('triage')} />
+          <Option label="My Queries to Admin" selected={userViewMode === 'my'} onPress={() => setUserViewMode('my')} />
+        </Options>
+      )}
+
+      {(isStudent || isFacultyOrStaff || userViewMode === 'my') && (
+        <Submit
+          label={isFacultyOrStaff ? 'Ask for Help / Query with Admin' : 'Submit a query'}
+          onPress={() => { setMessage(''); setModal(true); }}
+        />
+      )}
+
+      {triage && userViewMode === 'triage' && (
+        <Options label="Queue status">
+          {statusValues.map((status) => <Option key={status} label={statuses[status]} selected={status === filter} onPress={() => setFilter(status)} />)}
+        </Options>
+      )}
+      {loading && <QueriesSkeleton />}
       {error && <FormMessage error message={error} />}
       {data && !data.queries.length && <FormMessage message="No queries to display." />}
       {data?.queries.map((query) => (
         <View key={query.id} style={formStyles.panel}>
           <Text style={formStyles.label}>{statuses[query.status].toUpperCase()} · {categories.get(query.category_id)}</Text>
           <Text style={formStyles.subheading}>{query.subject}</Text>
-          {triage && <Text style={formStyles.body}>{people.get(query.student_id)} · {new Date(query.created_at).toLocaleString()}</Text>}
+          {triage && userViewMode === 'triage' && <Text style={formStyles.body}>{people.get(query.student_id)} · {new Date(query.created_at).toLocaleString()}</Text>}
           <Text style={formStyles.body}>{query.description}</Text>
           {query.announcement_id && <Link href={{ pathname: '/announcement/[id]', params: { id: query.announcement_id } }}
             style={formStyles.link}>{notices.get(query.announcement_id) ?? 'Linked announcement'}</Link>}
@@ -91,11 +115,11 @@ export default function Queries() {
               ? ' · ' + people.get(query.resolved_by) : ''}</Text>
             <Text style={formStyles.body}>{query.staff_response}</Text>
           </>}
-          {triage && <TriageForm query={query} refresh={refresh} />}
+          {triage && userViewMode === 'triage' && <TriageForm query={query} refresh={refresh} />}
         </View>
       ))}
-      <Modal visible={modal && student} animationType="fade" onRequestClose={() => { if (!busy) setModal(false); }}>
-        <CampusScreen includeBottom title="New query">
+      <Modal visible={modal} animationType="fade" onRequestClose={() => { if (!busy) setModal(false); }}>
+        <CampusScreen includeBottom title={isFacultyOrStaff ? 'Help / Query with Admin' : 'New query'}>
           <Options label="Category">
             {data?.categories.map(({ id, name }) => <Option key={id} label={name} selected={id === category} onPress={() => setCategory(id)} />)}
           </Options>

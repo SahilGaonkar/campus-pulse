@@ -30,7 +30,7 @@ Deno.serve(async (request) => {
     typeof email !== 'string' || email.trim().length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())
     || typeof password !== 'string' || password.length < 8 || new TextEncoder().encode(password).length > 72
     || typeof full_name !== 'string' || !full_name.trim() || full_name.trim().length > 160
-    || !['student', 'faculty', 'office_staff'].includes(accountType)
+    || !['student', 'faculty', 'office_staff', 'admin'].includes(accountType)
   ) {
     return json({ error: 'Check your name, email, password, and role.' }, 400);
   }
@@ -90,10 +90,9 @@ Deno.serve(async (request) => {
       return json({ ok: true });
     }
 
-    // Faculty or Office Staff registration:
-    // Teachers and staff do not need department or manual level/scope customization.
-    // Each faculty gets the standard scope, and each staff gets the standard scope.
-    // An unverified profile is created and routed to the Admin role_requests queue.
+    // Faculty, Office Staff, or Admin registration:
+    // All get routed to the Admin approval queue (role_requests).
+    // An existing Admin must verify/approve them before activation.
     const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
       email: email.trim(),
       password,
@@ -118,7 +117,7 @@ Deno.serve(async (request) => {
 
     if (reqError) {
       await supabaseAdmin.auth.admin.deleteUser(created.user.id).catch(() => null);
-      return json({ error: 'Could not submit your staff access request. Please try again.' }, 503);
+      return json({ error: 'Could not submit your access request. Please try again.' }, 503);
     }
 
     return json({ ok: true });

@@ -46,14 +46,21 @@ export default function AnnouncementDetail({ noticeId }: { noticeId?: string } =
   const publisher = data?.people.find((person) => person.id === notice?.publisher_id);
   const deadlinePassed = Boolean(notice?.deadline_at && Date.now() > new Date(notice.deadline_at).getTime());
 
+  const categoryName = labels.get(notice?.category_id ?? '');
+  const isFaculty = profile?.role === 'faculty';
+  const isStudentNotice = categoryName === 'Fees' || categoryName === 'Forms';
+
   const detail = (
     <>
       {loading && <DetailSkeleton />}
       {(error || viewError) && <FormMessage error message={error || viewError} />}
       {notice && data && <>
-        <AnnouncementCard notice={notice} category={labels.get(notice.category_id)}
+        {isFaculty && isStudentNotice && (
+          <FormMessage message="Information only: This circular / fee deadline applies strictly to students. You have no pending submissions or fee actions." />
+        )}
+        <AnnouncementCard notice={notice} category={categoryName}
           publisher={publisher?.full_name} attachments={data.attachments.length} staticTitle />
-        {deadlinePassed ? (
+        {deadlinePassed && !isFaculty ? (
           <View style={detailStyles.closedBanner}>
             <Text style={detailStyles.closedText}>Deadline passed — submissions/uploads are closed</Text>
           </View>

@@ -66,9 +66,31 @@ export default function Calendar() {
     }
     const deadline = notice.deadline_at ? campusDay(notice.deadline_at) : null;
     const eventDay = notice.event_date;
-    const color = categories.get(notice.category_id)?.color_hex ?? colors.brandPrimary;
-    for (const day of new Set([deadline, eventDay])) {
-      if (day) dates.set(day, [...dates.get(day) ?? [], { kind: 'announcement', notice, color }]);
+    const eventEndDay = notice.event_end_date;
+    const cat = categories.get(notice.category_id);
+    const color = cat?.color_hex ?? colors.brandPrimary;
+
+    const noticeDays = new Set<string>();
+    if (deadline) noticeDays.add(deadline);
+    if (eventDay) {
+      noticeDays.add(eventDay);
+      if (eventEndDay && eventEndDay >= eventDay) {
+        try {
+          const rangeDays = eachDayOfInterval({
+            start: new Date(eventDay + 'T12:00:00'),
+            end: new Date(eventEndDay + 'T12:00:00'),
+          });
+          for (const d of rangeDays) {
+            noticeDays.add(format(d, 'yyyy-MM-dd'));
+          }
+        } catch {
+          noticeDays.add(eventEndDay);
+        }
+      }
+    }
+
+    for (const day of noticeDays) {
+      dates.set(day, [...dates.get(day) ?? [], { kind: 'announcement', notice, color }]);
     }
   }
 

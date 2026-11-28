@@ -13,18 +13,20 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
 
 const roles: UserRole[] = ['student', 'faculty', 'dept_coordinator', 'office_staff', 'admin'];
-const grantLabels = {
-  faculty: 'Faculty', dept_coordinator: 'Department Coordinator', office_staff: 'Office Staff',
+const grantLabels: Record<string, string> = {
+  faculty: 'Faculty', dept_coordinator: 'Department Coordinator', office_staff: 'Office Staff', admin: 'Administrator',
 };
 const statuses = ['current', 'updated', 'expired', 'archived'] as const;
-const live = ['profiles', 'announcements', 'student_queries', 'role_requests'] as const;
+const live = ['profiles', 'announcements', 'student_queries', 'role_requests', 'subject_posts'] as const;
 
 export default function Admin() {
   const { profile } = useAuth();
   const admin = profile?.role === 'admin';
   const [search, setSearch] = useState('');
   const [noticeSearch, setNoticeSearch] = useState('');
-  const [section, setSection] = useState<'users' | 'notices'>('users');
+  const [section, setSection] = useState<'users' | 'notices' | 'feed_supervisor'>('feed_supervisor');
+  const [feedFilter, setFeedFilter] = useState<'all' | 'general' | 'faculty' | 'staff' | 'courses'>('all');
+  const [selectedCourseId, setSelectedCourseId] = useState<string>('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const load = useCallback(async (signal: AbortSignal) => {
@@ -118,9 +120,120 @@ export default function Admin() {
           <Text style={styles.meta}>{data.open} open queries</Text>
         </View>
         <Options label="Manage">
+          <Option label="Feed Supervisor" selected={section === 'feed_supervisor'} onPress={() => setSection('feed_supervisor')} />
           <Option label="Users & roles" selected={section === 'users'} onPress={() => setSection('users')} />
           <Option label="Notices & conflicts" selected={section === 'notices'} onPress={() => setSection('notices')} />
         </Options>
+
+        {section === 'feed_supervisor' ? (
+          <View style={{ gap: 12 }}>
+            <Options label="Supervisor Feed Filter">
+              <Option label="All Posts & Uploads" selected={feedFilter === 'all'} onPress={() => setFeedFilter('all')} />
+              <Option label="General Announcements" selected={feedFilter === 'general'} onPress={() => setFeedFilter('general')} />
+              <Option label="Faculty Uploads & Classrooms" selected={feedFilter === 'faculty'} onPress={() => setFeedFilter('faculty')} />
+              <Option label="Office Staff Circulars" selected={feedFilter === 'staff'} onPress={() => setFeedFilter('staff')} />
+              <Option label="Filter by Course" selected={feedFilter === 'courses'} onPress={() => setFeedFilter('courses')} />
+            </Options>
+
+            {feedFilter === 'courses' ? (
+              <Options label="Select Course">
+                {data.courses.map((c) => (
+                  <Option key={c.id} label={c.name} selected={selectedCourseId === c.id} onPress={() => setSelectedCourseId(c.id)} />
+                ))}
+              </Options>
+            ) : null}
+
+            {/* General Announcements List */}
+            {(feedFilter === 'all' || feedFilter === 'general' || feedFilter === 'staff' || (feedFilter === 'courses' && selectedCourseId)) ? (
+              <View style={{ gap: 8 }}>
+                <Text style={formStyles.subheading}>Campus Announcements & Circulars</Text>
+                {data.notices
+                  .filter((n) => {
+                    if (feedFilter === 'staff') {
+                      const pub = data.users.find((u) => u.id === n.publisher_id);
+                      return pub?.role === 'office_staff';
+                    }
+                    if (feedFilter === 'general') {
+                      return !n.course_id;
+                    }
+                    if (feedFilter === 'courses' && selectedCourseId) {
+                      return n.course_id === selectedCourseId;
+                    }
+                    return true;
+                  })
+                  .map((notice) => {
+                    const pub = data.users.find((u) => u.id === notice.publisher_id);
+                    return (
+                      <View key={notice.id} style={formStyles.panel}>
+                        <View style={styles.line}>
+                          <Text style={styles.pill}>{notice.status.toUpperCase()}</Text>
+                          <Text style={styles.meta}>Publisher: {pub?.full_name ?? 'Staff'} ({pub?.role ?? 'staff'})</Text>
+                        </View>
+                        <Text style={formStyles.subheading}>{notice.title}</Text>
+                        <Text style={formStyles.body}>{notice.body}</Text>
+                        <View style={styles.line}>
+                          <Link href={{ pathname: '/announcement/editor', params: { id: notice.id } }} style={formStyles.link}>
+                            Edit / Correct Announcement
+                          </Link>
+                          {notice.status !== 'archived' && (
+                            <Submit
+                              label="Archive"
+                              disabled={busy}
+                              onPress={() => {
+                                setBusy(true);
+                                setMessage('');
+                                void changeNoticeStatus(notice, 'archived')
+                                  .catch((f) => setMessage(errorMessage(f)))
+                                  .finally(() => { refresh(); setBusy(false); });
+                              }}
+                            />
+                          )}
+                        </View>
+                      </View>
+                    );
+                  })}
+              </View>
+            ) : null}
+
+            {/* Subject Classroom Posts & Uploads (Faculty) */}
+            {(feedFilter === 'all' || feedFilter === 'faculty' || (feedFilter === 'courses' && selectedCourseId)) ? (
+              <View style={{ gap: 8 }}>
+                <Text style={formStyles.subheading}>Faculty Subject Uploads (Assignments, Syllabus, Exams)</Text>
+                {data.subjectPosts
+                  .filter((sp) => {
+                    if (feedFilter === 'courses' && selectedCourseId) {
+                      const subj = data.subjects.find((s) => s.id === sp.subject_id);
+                      return subj?.course_id === selectedCourseId;
+                    }
+                    return true;
+                  })
+                  .map((sp) => {
+                    const subj = data.subjects.find((s) => s.id === sp.subject_id);
+                    const author = data.users.find((u) => u.id === sp.author_id);
+                    return (
+                      <View key={sp.id} style={formStyles.panel}>
+                        <View style={styles.line}>
+                          <Text style={styles.pill}>{sp.post_type.toUpperCase()}</Text>
+                          <Text style={styles.pill}>{subj?.code ?? 'SUBJECT'}</Text>
+                          <Text style={styles.meta}>Faculty: {author?.full_name ?? 'Instructor'}</Text>
+                        </View>
+                        <Text style={formStyles.subheading}>{sp.title}</Text>
+                        <Text style={formStyles.body}>{sp.body}</Text>
+                        {sp.deadline_at ? (
+                          <Text style={styles.meta}>Due: {new Date(sp.deadline_at).toLocaleString()}</Text>
+                        ) : null}
+                        <View style={styles.line}>
+                          <Link href={{ pathname: '/subject/[id]', params: { id: sp.subject_id } }} style={formStyles.link}>
+                            Open Classroom Workspace
+                          </Link>
+                        </View>
+                      </View>
+                    );
+                  })}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
         {section === 'users' ? <>
           <Field label="Find a user" value={search} onChangeText={setSearch} />
           {!users?.length && <FormMessage message="No matching users." />}

@@ -7,12 +7,13 @@ import { Field, FormMessage, Option, Options, Submit, formStyles } from '../../c
 import { supabase } from '../../lib/supabase';
 import { CampusScreen } from '../../components/ui/CampusScreen';
 
-type LoginRole = 'student' | 'faculty' | 'office_staff';
+type LoginRole = 'student' | 'faculty' | 'office_staff' | 'admin';
 
 const roleHints: Record<LoginRole, string> = {
   student: 'Access your enrolled subject classrooms, campus feed, and calendar.',
   faculty: 'Manage subject classrooms, deadlines, and course updates.',
   office_staff: 'Publish campus-wide notices and triage student queries.',
+  admin: 'Manage users, review requests, triage queries, and supervise campus operations.',
 };
 
 export default function Login() {
@@ -51,6 +52,7 @@ export default function Login() {
         <Option label="Student" selected={role === 'student'} onPress={() => setRole('student')} />
         <Option label="Faculty" selected={role === 'faculty'} onPress={() => setRole('faculty')} />
         <Option label="Office Staff" selected={role === 'office_staff'} onPress={() => setRole('office_staff')} />
+        <Option label="Admin" selected={role === 'admin'} onPress={() => setRole('admin')} />
       </Options>
       <FormMessage message={roleHints[role]} />
       <Field label="Email" error={showValidation ? emailError : undefined} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email"

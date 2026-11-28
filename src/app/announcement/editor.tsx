@@ -69,6 +69,7 @@ function Composer({ notice, categories, departments, courses, scheduleItems, pub
   lockDepartment: boolean;
 }) {
   const router = useRouter();
+  const { profile } = useAuth();
   const [title, setTitle] = useState(notice?.title ?? '');
   const [body, setBody] = useState(notice?.body ?? '');
   const [eventDate, setEventDate] = useState(notice?.event_date ?? '');
@@ -91,10 +92,19 @@ function Composer({ notice, categories, departments, courses, scheduleItems, pub
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  // Restrict general announcements from creating subject-level assignments here
+  const isHoliday = categories.find((c) => c.id === category)?.slug === 'holidays';
+  const isOfficeStaff = profile?.role === 'office_staff';
+  const [eventEndDate, setEventEndDate] = useState(notice?.event_end_date ?? '');
+
+  // Restrict general announcements:
+  // 1. No subject-level assignments in campus publisher
+  // 2. Office staff cannot publish 'assignments'
   const generalCategories = notice
     ? categories
-    : categories.filter((c) => c.slug !== 'assignments');
+    : categories.filter((c) => {
+        if (c.slug === 'assignments') return false;
+        return true;
+      });
 
   const draftConflicts = eventDate
     ? findConflictsForDraft(
@@ -157,6 +167,7 @@ function Composer({ notice, categories, departments, courses, scheduleItems, pub
           category_id: category,
           ...audience,
           event_date: eventDate || null,
+          event_end_date: isHoliday && eventEndDate ? eventEndDate : (isHoliday && eventDate ? eventDate : null),
           event_time: eventTime || null,
           location: location.trim() || null,
           deadline_at: deadlineAt,
@@ -216,7 +227,10 @@ function Composer({ notice, categories, departments, courses, scheduleItems, pub
         {!lockDepartment && <Option label="All Campus" selected={Object.values(audience).every((value) => value === null)}
           onPress={() => { setAudience(campusAudience); setConfirmConflict(false); }} />}
         <AudienceFields audience={audience} onChange={(next) => { setAudience(next); setConfirmConflict(false); }} departments={departments} courses={courses} lockDepartment={lockDepartment} />
-        <DatePickerField label="Event Date (optional)" value={eventDate} onChange={(v) => { setEventDate(v); setConfirmConflict(false); }} />
+        <DatePickerField label={isHoliday ? "Holiday Start Date / Date" : "Event Date (optional)"} value={eventDate} onChange={(v) => { setEventDate(v); setConfirmConflict(false); }} />
+        {isHoliday && (
+          <DatePickerField label="Holiday End Date (optional for multiple days)" value={eventEndDate} onChange={setEventEndDate} />
+        )}
         <TimePickerField label="Event Time (optional)" value={eventTime} onChange={(v) => { setEventTime(v); setConfirmConflict(false); }} />
         <Field label="Room / location (optional)" value={location} maxLength={200} onChangeText={setLocation} />
         <DatePickerField label="Deadline Date (optional)" value={deadlineDate} onChange={setDeadlineDate} />

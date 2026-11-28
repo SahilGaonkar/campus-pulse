@@ -25,7 +25,7 @@ export type Profile = {
 export type Department = { id: string; code: string; name: string };
 export type Course = Department & { department_id: string; total_semesters: number };
 
-export type StaffRole = Extract<UserRole, 'faculty' | 'dept_coordinator' | 'office_staff'>;
+export type StaffRole = Extract<UserRole, 'faculty' | 'dept_coordinator' | 'office_staff' | 'admin'>;
 export type RoleRequest = {
   id: string;
   user_id: string;
@@ -173,7 +173,7 @@ export type QueryStatus = 'pending' | 'in_review' | 'resolved';
 export type Audience = Pick<Profile, 'department_id' | 'course_id' | 'year' | 'semester'>;
 export type Announcement = Audience & {
   id: string; title: string; body: string; category_id: string; publisher_id: string;
-  event_date: string | null; event_time: string | null; location: string | null;
+  event_date: string | null; event_end_date?: string | null; event_time: string | null; location: string | null;
   deadline_at: string | null; expires_at: string | null; status: AnnouncementStatus;
   authority_level: number; version_number: number;
   last_change_summary: string | null; view_count: number; created_at: string; updated_at: string;

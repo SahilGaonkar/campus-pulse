@@ -2,11 +2,8 @@ begin;
 
 insert into public.departments (code, name)
 values
-  ('CS', 'Computer Science & Data Science'),
-  ('EXAM', 'Examination Cell'),
-  ('SERVICES', 'Student Services & Admissions'),
-  ('IT', 'Campus IT & Administration')
-on conflict (code) do nothing;
+  ('CS', 'Computer Science and Technology')
+on conflict (code) do update set name = 'Computer Science and Technology';
 
 insert into public.courses (department_id, code, name, total_semesters)
 select d.id, course.code, course.name, course.semesters

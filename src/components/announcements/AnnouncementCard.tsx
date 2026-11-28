@@ -3,6 +3,7 @@ import { Award, Bell, Bookmark, CalendarDays, CalendarOff, ClipboardCheck, FileT
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Announcement } from '../../lib/database.types';
 import { authorityLabels } from '../../lib/conflictDetector';
+import { useAuth } from '../../providers/AuthProvider';
 import { colors, layout, spacing, statusColors, typography } from '../../theme/tokens';
 import { formStyles } from '../ui/Form';
 
@@ -22,10 +23,21 @@ export function AnnouncementCard({ notice, category, publisher, attachments, sav
   saved?: boolean; busy?: boolean; onSave?: () => void; featured?: boolean;
   onOpen?: () => void; selected?: boolean; staticTitle?: boolean;
 }) {
+  const { profile } = useAuth();
   const CategoryIcon = categoryIcons.get(category ?? '') ?? Bell;
   const status = statusColors[notice.status];
   const titleStyle = [formStyles.subheading, featured && styles.featuredTitle];
-  const eventMetadata = [notice.event_date, notice.event_time, notice.location].filter(Boolean);
+  const eventMetadata = [
+    notice.event_date && notice.event_end_date && notice.event_end_date !== notice.event_date
+      ? `${notice.event_date} to ${notice.event_end_date}`
+      : notice.event_date,
+    notice.event_time,
+    notice.location,
+  ].filter(Boolean);
+
+  const isStudentNotice = category === 'Fees' || category === 'Forms';
+  const isFaculty = profile?.role === 'faculty';
+  const showDeadline = Boolean(notice.deadline_at);
 
   return (
     <View style={[formStyles.panel, featured && styles.featured, selected && styles.selected]}>
@@ -52,10 +64,18 @@ export function AnnouncementCard({ notice, category, publisher, attachments, sav
               {notice.title}
             </Link>
           )}
-          {(eventMetadata.length > 0 || notice.deadline_at) && (
+          {(eventMetadata.length > 0 || showDeadline) && (
             <View style={styles.line}>
               {eventMetadata.map((value, index) => <Text key={index} style={styles.pill}>{value}</Text>)}
-              {notice.deadline_at && <Text style={styles.pill}>Due {new Date(notice.deadline_at).toLocaleString()}</Text>}
+              {showDeadline && (
+                isFaculty && isStudentNotice ? (
+                  <Text style={[styles.pill, { backgroundColor: colors.pastelPeriwinkle }]}>
+                    Student Due Date: {new Date(notice.deadline_at!).toLocaleString()} (For Information)
+                  </Text>
+                ) : (
+                  <Text style={styles.pill}>Due {new Date(notice.deadline_at!).toLocaleString()}</Text>
+                )
+              )}
             </View>
           )}
           {notice.status === 'updated' && notice.last_change_summary &&
