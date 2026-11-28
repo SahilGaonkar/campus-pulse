@@ -119,6 +119,19 @@ export type SubjectSubmission = {
   submitted_at: string;
 };
 
+export type SubjectModerationAction = 'thread_edited' | 'thread_deleted' | 'message_edited' | 'message_deleted';
+
+export type SubjectModerationLog = {
+  id: string;
+  subject_id: string;
+  actor_id: string;
+  action_type: SubjectModerationAction;
+  thread_title: string;
+  previous_content: string;
+  next_content: string | null;
+  created_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -141,6 +154,7 @@ export type Database = {
       subject_threads: Table<SubjectThread>;
       subject_messages: Table<SubjectMessage>;
       subject_submissions: Table<SubjectSubmission>;
+      subject_moderation_logs: Table<SubjectModerationLog>;
     };
     Views: Record<never, never>;
     Functions: {

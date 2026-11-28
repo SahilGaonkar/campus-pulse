@@ -1,6 +1,6 @@
 import type * as DocumentPicker from 'expo-document-picker';
 import { useLocalSearchParams } from 'expo-router';
-import { Copy, Edit2, Paperclip, RefreshCw, Trash2, Upload, X } from 'lucide-react-native';
+import { Copy, Edit2, FileText, Paperclip, RefreshCw, Trash2, Upload, X } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 
@@ -27,7 +27,12 @@ import {
   yearLabel,
 } from '../../lib/campus';
 import { findConflictsForDraft, toScheduleItems } from '../../lib/conflictDetector';
-import type { SubjectPost, SubjectPostAttachment, SubjectPostType } from '../../lib/database.types';
+import type {
+  SubjectModerationLog,
+  SubjectPost,
+  SubjectPostAttachment,
+  SubjectPostType,
+} from '../../lib/database.types';
 import { formatFileSize, pickDocuments, readAssetBytes } from '../../lib/fileUpload';
 import { supabase } from '../../lib/supabase';
 import { canPublish, useAuth } from '../../providers/AuthProvider';
@@ -41,7 +46,18 @@ const live = [
   'subject_messages',
   'subject_enrollments',
   'subject_submissions',
+  'subject_moderation_logs',
 ] as const;
+
+type SubjectWorkspaceTab =
+  | 'all'
+  | 'discussions'
+  | 'assignment'
+  | 'syllabus'
+  | 'exam'
+  | 'submissions'
+  | 'students'
+  | 'audit';
 
 const postTypes: { value: SubjectPostType; label: string }[] = [
   { value: 'announcement', label: 'Announcement' },
@@ -67,7 +83,7 @@ function confirmAction(title: string, message: string, onConfirm: () => void) {
 export default function SubjectHub() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
-  const [tab, setTab] = useState<'stream' | 'discussions' | 'students'>('stream');
+  const [tab, setTab] = useState<SubjectWorkspaceTab>('all');
   const [toast, setToast] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -106,7 +122,17 @@ export default function SubjectHub() {
 
   const load = useCallback(async (signal: AbortSignal) => {
     if (!id) return null;
-    const [subjectRes, posts, threads, enrollments, reference, people, allNotices, allSubjectPosts] = await Promise.all([
+    const [
+      subjectRes,
+      posts,
+      threads,
+      enrollments,
+      moderationLogs,
+      reference,
+      people,
+      allNotices,
+      allSubjectPosts,
+    ] = await Promise.all([
       supabase.from('subjects').select('*').eq('id', id).abortSignal(signal).single(),
       allRows((from, to) => supabase.from('subject_posts').select('*').eq('subject_id', id)
         .order('created_at', { ascending: false }).order('id').range(from, to).abortSignal(signal)),
@@ -114,6 +140,8 @@ export default function SubjectHub() {
         .order('updated_at', { ascending: false }).order('id').range(from, to).abortSignal(signal)),
       allRows((from, to) => supabase.from('subject_enrollments').select('*').eq('subject_id', id)
         .order('joined_at', { ascending: true }).range(from, to).abortSignal(signal)),
+      allRows((from, to) => supabase.from('subject_moderation_logs').select('*').eq('subject_id', id)
+        .order('created_at', { ascending: false }).order('id').range(from, to).abortSignal(signal)),
       catalog(signal),
       directory(signal),
       noticeList(signal),
@@ -146,6 +174,7 @@ export default function SubjectHub() {
       submissions,
       attachments,
       enrollments,
+      moderationLogs: (moderationLogs as SubjectModerationLog[]) ?? [],
       ...reference,
       people,
       allNotices,
@@ -177,6 +206,10 @@ export default function SubjectHub() {
         schedulePool,
       )
     : [];
+
+  const assignmentPosts = data?.posts.filter((p) => p.post_type === 'assignment') ?? [];
+  const syllabusPosts = data?.posts.filter((p) => p.post_type === 'syllabus') ?? [];
+  const examPosts = data?.posts.filter((p) => p.post_type === 'exam') ?? [];
 
   async function handleCopyCode() {
     if (!subject) return;
@@ -501,6 +534,110 @@ export default function SubjectHub() {
     });
   }
 
+  function renderPostCard(post: SubjectPost) {
+    const deadlinePassed = Boolean(post.deadline_at && Date.now() > new Date(post.deadline_at).getTime());
+    const postSubmissions = (data?.submissions ?? []).filter((s) => s.post_id === post.id);
+    const postAttachments = (data?.attachments ?? []).filter((a) => a.post_id === post.id);
+    const isEditingDeadline = editingDeadlinePostId === post.id;
+
+    return (
+      <View key={post.id} style={formStyles.panel}>
+        <View style={cardStyles.line}>
+          <Text style={cardStyles.pill}>{post.post_type.toUpperCase()}</Text>
+          <Text style={cardStyles.meta}>{new Date(post.created_at).toLocaleDateString()}</Text>
+        </View>
+        <Text style={formStyles.subheading}>{post.title}</Text>
+        <Text style={formStyles.body}>{post.body}</Text>
+
+        {(post.event_date || post.event_time || post.location || post.deadline_at) ? (
+          <View style={cardStyles.line}>
+            {post.event_date ? <Text style={cardStyles.pill}>{post.event_date}</Text> : null}
+            {post.event_time ? <Text style={cardStyles.pill}>{post.event_time}</Text> : null}
+            {post.location ? <Text style={cardStyles.pill}>{post.location}</Text> : null}
+            {post.deadline_at ? (
+              <Text style={cardStyles.pill}>Due {new Date(post.deadline_at).toLocaleString()}</Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Published Attachments */}
+        {postAttachments.length > 0 ? (
+          <View style={{ marginTop: spacing.xs }}>
+            <AttachmentList attachments={postAttachments} title="Attached Resources" />
+          </View>
+        ) : null}
+
+        {post.deadline_at && deadlinePassed ? (
+          <View style={styles.closedBanner}>
+            <Text style={styles.closedText}>Deadline passed — submissions/uploads are closed</Text>
+          </View>
+        ) : null}
+
+        {isOwner ? (
+          <View style={{ gap: spacing.xs }}>
+            <BouncyPressable
+              onPress={() => {
+                if (isEditingDeadline) {
+                  setEditingDeadlinePostId(null);
+                } else {
+                  setEditingDeadlinePostId(post.id);
+                  setEditDeadlineDate(post.deadline_at ? campusDay(post.deadline_at) : '');
+                  setEditDeadlineTime(post.deadline_at ? campusTime(post.deadline_at) : '23:59');
+                }
+              }}
+            >
+              <Text style={formStyles.link}>{isEditingDeadline ? 'Cancel deadline edit' : 'Edit / Extend Deadline'}</Text>
+            </BouncyPressable>
+            {isEditingDeadline ? (
+              <View style={styles.editBox}>
+                <DatePickerField label="New Deadline Date" value={editDeadlineDate} onChange={setEditDeadlineDate} />
+                {editDeadlineDate ? (
+                  <TimePickerField label="New Deadline Time" value={editDeadlineTime} onChange={setEditDeadlineTime} allowClear={false} />
+                ) : null}
+                <View style={cardStyles.line}>
+                  <Submit label="Save Deadline" disabled={busy || !editDeadlineDate} onPress={() => void handleSaveDeadline(post, false)} />
+                  {post.deadline_at ? (
+                    <Submit label="Remove Deadline" disabled={busy} onPress={() => void handleSaveDeadline(post, true)} />
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {!isOwner && (post.post_type === 'assignment' || post.deadline_at) ? (
+          <View style={{ gap: spacing.xs }}>
+            <BouncyPressable
+              disabled={busy || deadlinePassed}
+              onPress={() => void handleUploadSubmission(post)}
+              style={[styles.uploadBtn, (busy || deadlinePassed) && styles.uploadBtnDisabled]}
+            >
+              <Upload size={16} color={deadlinePassed ? colors.inkSecondary : colors.bgSurface} />
+              <Text style={[styles.uploadBtnText, deadlinePassed && { color: colors.inkSecondary }]}>
+                {deadlinePassed ? 'Submissions Closed' : 'Upload Submission'}
+              </Text>
+            </BouncyPressable>
+          </View>
+        ) : null}
+
+        {postSubmissions.length > 0 && !isOwner ? (
+          <View style={styles.submissionsBox}>
+            <Text style={formStyles.label}>Your Submissions</Text>
+            {postSubmissions
+              .filter((sub) => sub.student_id === profile?.id)
+              .map((sub) => (
+                <BouncyPressable key={sub.id} onPress={() => void Linking.openURL(sub.file_url)}>
+                  <Text style={formStyles.link}>
+                    {sub.file_name} ({new Date(sub.submitted_at).toLocaleString()})
+                  </Text>
+                </BouncyPressable>
+              ))}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+
   return (
     <CampusScreen includeBottom title={subject ? `${subject.code} · ${subject.title}` : 'Subject Hub'} backHref="/(tabs)/subjects">
       {toast ? <View style={styles.toastBanner}><FormMessage message={toast} /></View> : null}
@@ -531,15 +668,26 @@ export default function SubjectHub() {
           ) : null}
         </View>
 
+        {/* Enhanced Workspace Navigation Tabs */}
         <Options label="Workspace">
-          <Option label="Stream & Deadlines" selected={tab === 'stream'} onPress={() => setTab('stream')} />
+          <Option label="All Stream" selected={tab === 'all'} onPress={() => setTab('all')} />
           <Option label={`Discussions (${data.threads.length})`} selected={tab === 'discussions'} onPress={() => setTab('discussions')} />
+          <Option label={`Assignments (${assignmentPosts.length})`} selected={tab === 'assignment'} onPress={() => setTab('assignment')} />
+          <Option label={`Syllabus (${syllabusPosts.length})`} selected={tab === 'syllabus'} onPress={() => setTab('syllabus')} />
+          <Option label={`Exams (${examPosts.length})`} selected={tab === 'exam'} onPress={() => setTab('exam')} />
+          {isOwner ? (
+            <Option label={`Submissions (${data.submissions.length})`} selected={tab === 'submissions'} onPress={() => setTab('submissions')} />
+          ) : null}
           {isOwner ? (
             <Option label={`Students (${data.enrollments.length})`} selected={tab === 'students'} onPress={() => setTab('students')} />
           ) : null}
+          {isOwner ? (
+            <Option label={`Activity Log (${data.moderationLogs.length})`} selected={tab === 'audit'} onPress={() => setTab('audit')} />
+          ) : null}
         </Options>
 
-        {tab === 'stream' ? <>
+        {/* Tab 1: All Stream (Combined view with Composer for Teacher) */}
+        {tab === 'all' ? <>
           {isOwner ? (
             <View style={formStyles.panel}>
               <Submit
@@ -614,112 +762,34 @@ export default function SubjectHub() {
             <FormMessage message="No subject posts yet." />
           ) : null}
 
-          {data.posts.map((post) => {
-            const deadlinePassed = Boolean(post.deadline_at && Date.now() > new Date(post.deadline_at).getTime());
-            const postSubmissions = data.submissions.filter((s) => s.post_id === post.id);
-            const postAttachments = (data.attachments ?? []).filter((a) => a.post_id === post.id);
-            const isEditingDeadline = editingDeadlinePostId === post.id;
-
-            return (
-              <View key={post.id} style={formStyles.panel}>
-                <View style={cardStyles.line}>
-                  <Text style={cardStyles.pill}>{post.post_type.toUpperCase()}</Text>
-                  <Text style={cardStyles.meta}>{new Date(post.created_at).toLocaleDateString()}</Text>
-                </View>
-                <Text style={formStyles.subheading}>{post.title}</Text>
-                <Text style={formStyles.body}>{post.body}</Text>
-
-                {(post.event_date || post.event_time || post.location || post.deadline_at) ? (
-                  <View style={cardStyles.line}>
-                    {post.event_date ? <Text style={cardStyles.pill}>{post.event_date}</Text> : null}
-                    {post.event_time ? <Text style={cardStyles.pill}>{post.event_time}</Text> : null}
-                    {post.location ? <Text style={cardStyles.pill}>{post.location}</Text> : null}
-                    {post.deadline_at ? (
-                      <Text style={cardStyles.pill}>Due {new Date(post.deadline_at).toLocaleString()}</Text>
-                    ) : null}
-                  </View>
-                ) : null}
-
-                {/* Published Attachments */}
-                {postAttachments.length > 0 ? (
-                  <View style={{ marginTop: spacing.xs }}>
-                    <AttachmentList attachments={postAttachments} title="Attached Resources" />
-                  </View>
-                ) : null}
-
-                {post.deadline_at && deadlinePassed ? (
-                  <View style={styles.closedBanner}>
-                    <Text style={styles.closedText}>Deadline passed — submissions/uploads are closed</Text>
-                  </View>
-                ) : null}
-
-                {isOwner ? (
-                  <View style={{ gap: spacing.xs }}>
-                    <BouncyPressable
-                      onPress={() => {
-                        if (isEditingDeadline) {
-                          setEditingDeadlinePostId(null);
-                        } else {
-                          setEditingDeadlinePostId(post.id);
-                          setEditDeadlineDate(post.deadline_at ? campusDay(post.deadline_at) : '');
-                          setEditDeadlineTime(post.deadline_at ? campusTime(post.deadline_at) : '23:59');
-                        }
-                      }}
-                    >
-                      <Text style={formStyles.link}>{isEditingDeadline ? 'Cancel deadline edit' : 'Edit / Extend Deadline'}</Text>
-                    </BouncyPressable>
-                    {isEditingDeadline ? (
-                      <View style={styles.editBox}>
-                        <DatePickerField label="New Deadline Date" value={editDeadlineDate} onChange={setEditDeadlineDate} />
-                        {editDeadlineDate ? (
-                          <TimePickerField label="New Deadline Time" value={editDeadlineTime} onChange={setEditDeadlineTime} allowClear={false} />
-                        ) : null}
-                        <View style={cardStyles.line}>
-                          <Submit label="Save Deadline" disabled={busy || !editDeadlineDate} onPress={() => void handleSaveDeadline(post, false)} />
-                          {post.deadline_at ? (
-                            <Submit label="Remove Deadline" disabled={busy} onPress={() => void handleSaveDeadline(post, true)} />
-                          ) : null}
-                        </View>
-                      </View>
-                    ) : null}
-                  </View>
-                ) : null}
-
-                {!isOwner && (post.post_type === 'assignment' || post.deadline_at) ? (
-                  <View style={{ gap: spacing.xs }}>
-                    <BouncyPressable
-                      disabled={busy || deadlinePassed}
-                      onPress={() => void handleUploadSubmission(post)}
-                      style={[styles.uploadBtn, (busy || deadlinePassed) && styles.uploadBtnDisabled]}
-                    >
-                      <Upload size={16} color={deadlinePassed ? colors.inkSecondary : colors.bgSurface} />
-                      <Text style={[styles.uploadBtnText, deadlinePassed && { color: colors.inkSecondary }]}>
-                        {deadlinePassed ? 'Submissions Closed' : 'Upload Submission'}
-                      </Text>
-                    </BouncyPressable>
-                  </View>
-                ) : null}
-
-                {postSubmissions.length > 0 ? (
-                  <View style={styles.submissionsBox}>
-                    <Text style={formStyles.label}>
-                      {isOwner ? `Submissions (${postSubmissions.length})` : 'Your Submissions'}
-                    </Text>
-                    {postSubmissions.map((sub) => (
-                      <BouncyPressable key={sub.id} onPress={() => void Linking.openURL(sub.file_url)}>
-                        <Text style={formStyles.link}>
-                          {isOwner ? `${peopleMap.get(sub.student_id) ?? 'Student'} · ` : ''}
-                          {sub.file_name} ({new Date(sub.submitted_at).toLocaleString()})
-                        </Text>
-                      </BouncyPressable>
-                    ))}
-                  </View>
-                ) : null}
-              </View>
-            );
-          })}
+          {data.posts.map((post) => renderPostCard(post))}
         </> : null}
 
+        {/* Tab 2: Filtered Assignments */}
+        {tab === 'assignment' ? <>
+          {assignmentPosts.length === 0 ? (
+            <FormMessage message="No assignment notices posted for this classroom yet." />
+          ) : null}
+          {assignmentPosts.map((post) => renderPostCard(post))}
+        </> : null}
+
+        {/* Tab 3: Filtered Syllabus */}
+        {tab === 'syllabus' ? <>
+          {syllabusPosts.length === 0 ? (
+            <FormMessage message="No syllabus or curriculum notes posted for this classroom yet." />
+          ) : null}
+          {syllabusPosts.map((post) => renderPostCard(post))}
+        </> : null}
+
+        {/* Tab 4: Filtered Exam Notices */}
+        {tab === 'exam' ? <>
+          {examPosts.length === 0 ? (
+            <FormMessage message="No exam notices posted for this classroom yet." />
+          ) : null}
+          {examPosts.map((post) => renderPostCard(post))}
+        </> : null}
+
+        {/* Tab 5: Discussions */}
         {tab === 'discussions' ? <>
           <View style={formStyles.panel}>
             <Text style={formStyles.subheading}>Start a Discussion / Doubt</Text>
@@ -729,7 +799,8 @@ export default function SubjectHub() {
           {data.threads.length === 0 ? <FormMessage message="No discussions yet. Start one above!" /> : null}
           {data.threads.map((thread) => {
             const threadMessages = data.messages.filter((m) => m.thread_id === thread.id);
-            const canManageThread = Boolean(profile && (isOwner || thread.author_id === profile.id));
+            // ONLY the author who wrote can edit or delete
+            const canManageThread = Boolean(profile && thread.author_id === profile.id);
             const isEditingThisThread = editingThreadId === thread.id;
 
             return (
@@ -776,7 +847,8 @@ export default function SubjectHub() {
                 )}
 
                 {threadMessages.map((msg) => {
-                  const canManageMsg = Boolean(profile && (isOwner || msg.author_id === profile.id));
+                  // ONLY the author who wrote can edit or delete
+                  const canManageMsg = Boolean(profile && msg.author_id === profile.id);
                   const isEditingThisMsg = editingMessageId === msg.id;
 
                   return (
@@ -840,6 +912,95 @@ export default function SubjectHub() {
           })}
         </> : null}
 
+        {/* Tab 6: Faculty Submissions Dashboard (Separately displayed) */}
+        {tab === 'submissions' && isOwner ? (
+          <View style={{ gap: spacing.sm }}>
+            <View style={formStyles.panel}>
+              <Text style={formStyles.subheading}>Student Assignment Submissions</Text>
+              <Text style={formStyles.body}>
+                Total Submissions: {data.submissions.length} across {assignmentPosts.length} assignments.
+              </Text>
+            </View>
+
+            {assignmentPosts.length === 0 ? (
+              <FormMessage message="No assignment posts found in this classroom." />
+            ) : null}
+
+            {assignmentPosts.map((assign) => {
+              const subsForAssign = data.submissions.filter((s) => s.post_id === assign.id);
+              const deadlinePassed = Boolean(assign.deadline_at && Date.now() > new Date(assign.deadline_at).getTime());
+
+              return (
+                <View key={assign.id} style={formStyles.panel}>
+                  <View style={cardStyles.line}>
+                    <Text style={cardStyles.pill}>ASSIGNMENT</Text>
+                    {assign.deadline_at ? (
+                      <Text style={[cardStyles.pill, deadlinePassed && { color: statusColors.expired.text }]}>
+                        Due {new Date(assign.deadline_at).toLocaleString()}
+                      </Text>
+                    ) : (
+                      <Text style={cardStyles.meta}>No deadline set</Text>
+                    )}
+                  </View>
+                  <Text style={formStyles.subheading}>{assign.title}</Text>
+                  <Text style={cardStyles.meta}>
+                    Submissions: {subsForAssign.length} / {data.enrollments.length} enrolled students
+                  </Text>
+
+                  {subsForAssign.length === 0 ? (
+                    <Text style={[formStyles.body, { fontStyle: 'italic', color: colors.inkSecondary, marginTop: 4 }]}>
+                      No submissions received yet.
+                    </Text>
+                  ) : (
+                    <View style={{ gap: spacing.xs, marginTop: spacing.xs }}>
+                      {subsForAssign.map((sub) => {
+                        const isLate = Boolean(
+                          assign.deadline_at && new Date(sub.submitted_at).getTime() > new Date(assign.deadline_at).getTime(),
+                        );
+                        return (
+                          <View key={sub.id} style={styles.submissionRow}>
+                            <View style={{ flex: 1 }}>
+                              <View style={cardStyles.line}>
+                                <Text style={formStyles.label}>{peopleMap.get(sub.student_id) ?? 'Student'}</Text>
+                                {isLate ? (
+                                  <Text style={[cardStyles.pill, { color: statusColors.expired.text, backgroundColor: statusColors.expired.background }]}>
+                                    Late
+                                  </Text>
+                                ) : (
+                                  <Text style={[cardStyles.pill, { color: statusColors.current.text, backgroundColor: statusColors.current.background }]}>
+                                    On Time
+                                  </Text>
+                                )}
+                              </View>
+                              <Text style={cardStyles.meta}>
+                                Submitted: {new Date(sub.submitted_at).toLocaleString()}
+                                {sub.file_size_bytes ? ` · ${formatFileSize(sub.file_size_bytes)}` : ''}
+                              </Text>
+                              {sub.notes ? (
+                                <Text style={[formStyles.body, { fontSize: 13, marginTop: 2 }]}>
+                                  Note: {sub.notes}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <BouncyPressable
+                              onPress={() => void Linking.openURL(sub.file_url)}
+                              style={styles.downloadIconBtn}
+                            >
+                              <FileText size={16} color={colors.brandPrimary} />
+                              <Text style={formStyles.link}>View File</Text>
+                            </BouncyPressable>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
+
+        {/* Tab 7: Enrolled Students (Faculty only) */}
         {tab === 'students' && isOwner ? (
           <View style={formStyles.panel}>
             <Text style={formStyles.subheading}>Enrolled Students ({data.enrollments.length})</Text>
@@ -852,6 +1013,62 @@ export default function SubjectHub() {
                 </Text>
               ))
             )}
+          </View>
+        ) : null}
+
+        {/* Tab 8: Moderation & Activity Log (Faculty only) */}
+        {tab === 'audit' && isOwner ? (
+          <View style={formStyles.panel}>
+            <Text style={formStyles.subheading}>Discussion Activity & Moderation Log</Text>
+            <Text style={formStyles.body}>
+              Automatic audit log showing when members edit or delete discussion topics and replies.
+            </Text>
+            {data.moderationLogs.length === 0 ? (
+              <FormMessage message="No discussion edits or deletions recorded yet." />
+            ) : null}
+            <View style={{ gap: spacing.xs, marginTop: spacing.xs }}>
+              {data.moderationLogs.map((log) => {
+                const actorName = peopleMap.get(log.actor_id) ?? 'Member';
+                const isDelete = log.action_type.endsWith('_deleted');
+                const actionLabel =
+                  log.action_type === 'thread_edited'
+                    ? 'Edited discussion topic'
+                    : log.action_type === 'thread_deleted'
+                    ? 'Deleted discussion topic'
+                    : log.action_type === 'message_edited'
+                    ? 'Edited reply in'
+                    : 'Deleted reply in';
+
+                return (
+                  <View key={log.id} style={styles.logCard}>
+                    <View style={cardStyles.line}>
+                      <Text style={[cardStyles.pill, isDelete && { color: statusColors.expired.text, backgroundColor: statusColors.expired.background }]}>
+                        {actionLabel.toUpperCase()}
+                      </Text>
+                      <Text style={cardStyles.meta}>{new Date(log.created_at).toLocaleString()}</Text>
+                    </View>
+                    <Text style={formStyles.label}>
+                      {actorName} · &quot;{log.thread_title}&quot;
+                    </Text>
+
+                    {isDelete ? (
+                      <Text style={[formStyles.body, { color: statusColors.expired.text, fontStyle: 'italic' }]}>
+                        Original text deleted: &quot;{log.previous_content}&quot;
+                      </Text>
+                    ) : (
+                      <View style={{ gap: 2, marginTop: 2 }}>
+                        <Text style={[formStyles.body, { color: colors.inkSecondary, fontSize: 13 }]}>
+                          Previous: &quot;{log.previous_content}&quot;
+                        </Text>
+                        <Text style={[formStyles.body, { color: colors.inkPrimary, fontWeight: '600', fontSize: 13 }]}>
+                          Updated to: &quot;{log.next_content}&quot;
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
           </View>
         ) : null}
       </> : null}
@@ -949,5 +1166,27 @@ const styles = StyleSheet.create({
     padding: spacing.xs,
     gap: 2,
     marginTop: 4,
+  },
+  submissionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: colors.bgSubtle,
+    borderRadius: layout.controlRadius,
+    padding: spacing.sm,
+    gap: spacing.xs,
+  },
+  downloadIconBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  logCard: {
+    backgroundColor: colors.bgSubtle,
+    borderRadius: layout.controlRadius,
+    padding: spacing.sm,
+    gap: 2,
   },
 });

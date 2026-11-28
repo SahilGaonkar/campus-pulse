@@ -17,7 +17,8 @@ type LiveTable =
   | 'subject_post_attachments'
   | 'subject_threads'
   | 'subject_messages'
-  | 'subject_submissions';
+  | 'subject_submissions'
+  | 'subject_moderation_logs';
 
 export const ALLOWED_STUDENT_COURSE_CODES = new Set(['MSCI-DS', 'MSC-DS', 'MSC-AI', 'MCA']);
 
