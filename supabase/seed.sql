@@ -8,8 +8,12 @@ on conflict (code) do update set name = 'Computer Science and Technology';
 insert into public.courses (department_id, code, name, total_semesters)
 select d.id, course.code, course.name, course.semesters
 from public.departments d
-cross join (values ('MSCI-DS', 'MScI Data Science', 8), ('BSC-CS', 'B.Sc. Computer Science', 6))
-  as course(code, name, semesters)
+cross join (values
+  ('MSCI-DS', 'MScI Data Science', 10),
+  ('MSC-DS', 'MSc Data Science', 4),
+  ('MSC-AI', 'MSc AI', 4),
+  ('MCA', 'MCA', 4)
+) as course(code, name, semesters)
 where d.code = 'CS'
 on conflict (code) do nothing;
 

@@ -94,6 +94,9 @@ function Composer({ notice, categories, departments, courses, scheduleItems, pub
 
   const isHoliday = categories.find((c) => c.id === category)?.slug === 'holidays';
   const isOfficeStaff = profile?.role === 'office_staff';
+  const [holidayType, setHolidayType] = useState<'single' | 'multiple'>(() => {
+    return notice?.event_end_date && notice.event_end_date !== notice.event_date ? 'multiple' : 'single';
+  });
   const [eventEndDate, setEventEndDate] = useState(notice?.event_end_date ?? '');
 
   // Restrict general announcements:
@@ -167,7 +170,9 @@ function Composer({ notice, categories, departments, courses, scheduleItems, pub
           category_id: category,
           ...audience,
           event_date: eventDate || null,
-          event_end_date: isHoliday && eventEndDate ? eventEndDate : (isHoliday && eventDate ? eventDate : null),
+          event_end_date: isHoliday
+            ? (holidayType === 'multiple' && eventEndDate ? eventEndDate : (eventDate || null))
+            : null,
           event_time: eventTime || null,
           location: location.trim() || null,
           deadline_at: deadlineAt,
@@ -227,9 +232,34 @@ function Composer({ notice, categories, departments, courses, scheduleItems, pub
         {!lockDepartment && <Option label="All Campus" selected={Object.values(audience).every((value) => value === null)}
           onPress={() => { setAudience(campusAudience); setConfirmConflict(false); }} />}
         <AudienceFields audience={audience} onChange={(next) => { setAudience(next); setConfirmConflict(false); }} departments={departments} courses={courses} lockDepartment={lockDepartment} />
-        <DatePickerField label={isHoliday ? "Holiday Start Date / Date" : "Event Date (optional)"} value={eventDate} onChange={(v) => { setEventDate(v); setConfirmConflict(false); }} />
         {isHoliday && (
-          <DatePickerField label="Holiday End Date (optional for multiple days)" value={eventEndDate} onChange={setEventEndDate} />
+          <Options label="Holiday Duration">
+            <Option
+              label="Single Day Holiday"
+              selected={holidayType === 'single'}
+              onPress={() => {
+                setHolidayType('single');
+                setEventEndDate('');
+              }}
+            />
+            <Option
+              label="Multiple Days Holiday"
+              selected={holidayType === 'multiple'}
+              onPress={() => setHolidayType('multiple')}
+            />
+          </Options>
+        )}
+        <DatePickerField
+          label={isHoliday ? (holidayType === 'multiple' ? 'Holiday Start Date' : 'Holiday Date') : 'Event Date (optional)'}
+          value={eventDate}
+          onChange={(v) => { setEventDate(v); setConfirmConflict(false); }}
+        />
+        {isHoliday && holidayType === 'multiple' && (
+          <DatePickerField
+            label="Holiday End Date"
+            value={eventEndDate}
+            onChange={setEventEndDate}
+          />
         )}
         <TimePickerField label="Event Time (optional)" value={eventTime} onChange={(v) => { setEventTime(v); setConfirmConflict(false); }} />
         <Field label="Room / location (optional)" value={location} maxLength={200} onChangeText={setLocation} />
