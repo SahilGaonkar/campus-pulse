@@ -373,7 +373,7 @@ export default function TimetableScreen() {
               ← Calendar
             </Link>
             {isStaffOrAdmin && (
-              <Link href="/classrooms/index" style={[formStyles.link, { color: '#7C3AED' }]}>
+              <Link href={"/classrooms/index" as any} style={[formStyles.link, { color: '#7C3AED' }]}>
                 Manage Classrooms →
               </Link>
             )}
@@ -593,7 +593,7 @@ export default function TimetableScreen() {
               <Text style={{ fontSize: 12, color: '#B45309', marginBottom: 4 }}>
                 No registered classrooms found. Please register physical rooms in Classroom Management.
               </Text>
-              <Link href="/classrooms/index" style={[formStyles.link, { color: '#7C3AED' }]}>
+              <Link href={"/classrooms/index" as any} style={[formStyles.link, { color: '#7C3AED' }]}>
                 + Register Classrooms Now
               </Link>
             </View>

@@ -33,7 +33,7 @@ Deno.serve(async (request) => {
     || !cleanEmail.endsWith('@unigoa.ac.in')
     || typeof password !== 'string' || password.length < 8 || new TextEncoder().encode(password).length > 72
     || typeof full_name !== 'string' || !full_name.trim() || full_name.trim().length > 160
-    || !['student', 'faculty', 'office_staff', 'admin'].includes(accountType)
+    || !['student', 'faculty', 'office_staff'].includes(accountType)
   ) {
     return json({ error: 'Check your details. Only university email addresses ending with @unigoa.ac.in are allowed.' }, 400);
   }

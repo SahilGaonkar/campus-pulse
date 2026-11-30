@@ -13,7 +13,37 @@ import type { Audience } from '../../lib/database.types';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
 
-import { colors, layout, spacing } from '../../theme/tokens';
+import { colors, layout, spacing, typography } from '../../theme/tokens';
+
+type DateGroup = 'Today' | 'This Week' | 'This Month' | 'Older';
+
+function getDateGroup(timestamp: string): DateGroup {
+  const date = new Date(timestamp);
+  const now = new Date();
+
+  // Reset hours to compare calendar days
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfTomorrow = startOfToday + 24 * 60 * 60 * 1000;
+  const time = date.getTime();
+
+  if (time >= startOfToday && time < startOfTomorrow) {
+    return 'Today';
+  }
+
+  // This Week (last 7 days from today)
+  const startOfWeek = startOfToday - 6 * 24 * 60 * 60 * 1000;
+  if (time >= startOfWeek) {
+    return 'This Week';
+  }
+
+  // This Month (current calendar month)
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  if (time >= startOfMonth) {
+    return 'This Month';
+  }
+
+  return 'Older';
+}
 
 export default function Feed() {
   const { width } = useWindowDimensions();
@@ -72,6 +102,21 @@ export default function Feed() {
   const matches = audience.filter((notice) => (!category || notice.category_id === category) &&
     (!search || data?.matches.has(notice.id)));
 
+  // Group matches by date: Today, This Week, This Month, Older
+  const groupedMatches: Record<DateGroup, typeof matches> = {
+    Today: [],
+    'This Week': [],
+    'This Month': [],
+    Older: [],
+  };
+
+  matches.forEach((notice) => {
+    const group = getDateGroup(notice.created_at);
+    groupedMatches[group].push(notice);
+  });
+
+  const dateGroupOrder: DateGroup[] = ['Today', 'This Week', 'This Month', 'Older'];
+
   const feed = (
     <>
       {toast && <Animated.View entering={FadeIn.duration(160)} style={formStyles.panel}><FormMessage message={toast} /></Animated.View>}
@@ -91,20 +136,43 @@ export default function Feed() {
       {(error || message) && <FormMessage message={message || error} error />}
       {loading && !data && <FeedSkeleton />}
       {!loading && !error && !matches.length && <FormMessage message="No notices match these filters." />}
-      {matches.map((notice, index) => <AnnouncementCard key={notice.id} notice={notice} featured={index === 0}
-        onOpen={split ? () => setSelectedId(notice.id) : undefined}
-        selected={split && selectedId === notice.id}
-        category={data?.categories.find(({ id }) => id === notice.category_id)?.name}
-        publisher={data?.publishers.find(({ id }) => id === notice.publisher_id)?.full_name}
-        updatedBy={notice.updated_by ? data?.publishers.find(({ id }) => id === notice.updated_by)?.full_name : undefined}
-        attachments={data?.counts.get(notice.id) ?? 0} saved={data?.saved.has(notice.id)} busy={busy !== null}
-        onSave={() => {
-          if (!userId || busy) return;
-          setBusy(notice.id);
-          setMessage('');
-          void changeSaved(userId, notice.id, data?.saved.has(notice.id) ?? false)
-            .then(refresh).catch((failure) => setMessage(errorMessage(failure))).finally(() => setBusy(null));
-        }} />)}
+      {dateGroupOrder.map((group) => {
+        const noticesInGroup = groupedMatches[group];
+        if (noticesInGroup.length === 0) return null;
+
+        return (
+          <View key={group} style={{ gap: spacing.sm, marginTop: spacing.xs }}>
+            <View style={styles.dateHeaderRow}>
+              <Text style={styles.dateHeaderText}>{group}</Text>
+              <View style={styles.dateHeaderLine} />
+            </View>
+            {noticesInGroup.map((notice, index) => (
+              <AnnouncementCard
+                key={notice.id}
+                notice={notice}
+                featured={group === 'Today' && index === 0}
+                onOpen={split ? () => setSelectedId(notice.id) : undefined}
+                selected={split && selectedId === notice.id}
+                category={data?.categories.find(({ id }) => id === notice.category_id)?.name}
+                publisher={data?.publishers.find(({ id }) => id === notice.publisher_id)?.full_name}
+                updatedBy={notice.updated_by ? data?.publishers.find(({ id }) => id === notice.updated_by)?.full_name : undefined}
+                attachments={data?.counts.get(notice.id) ?? 0}
+                saved={data?.saved.has(notice.id)}
+                busy={busy !== null}
+                onSave={() => {
+                  if (!userId || busy) return;
+                  setBusy(notice.id);
+                  setMessage('');
+                  void changeSaved(userId, notice.id, data?.saved.has(notice.id) ?? false)
+                    .then(refresh)
+                    .catch((failure) => setMessage(errorMessage(failure)))
+                    .finally(() => setBusy(null));
+                }}
+              />
+            ))}
+          </View>
+        );
+      })}
     </>
   );
 
@@ -140,4 +208,22 @@ const styles = StyleSheet.create({
   inspector: { flex: 2, minWidth: 0, borderLeftWidth: layout.hairline, borderLeftColor: colors.bgSubtle,
     paddingLeft: spacing.sm },
   columnContent: { gap: spacing.sm, paddingBottom: spacing.sm },
+  dateHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  dateHeaderText: {
+    fontFamily: typography.heading,
+    fontSize: 14,
+    color: colors.inkSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  dateHeaderLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.bgSubtle,
+  },
 });

@@ -11,7 +11,7 @@ import { supabase } from '../../lib/supabase';
 import { SkeletonPills } from '../../components/ui/Skeleton';
 import { CampusScreen } from '../../components/ui/CampusScreen';
 
-type AccountType = 'student' | 'faculty' | 'office_staff' | 'admin';
+type AccountType = 'student' | 'faculty' | 'office_staff';
 
 export default function Signup() {
   const [accountType, setAccountType] = useState<AccountType>('student');
@@ -140,10 +140,6 @@ export default function Signup() {
             setAccountType('office_staff');
             setError('');
           }} />
-          <Option label="Admin" selected={accountType === 'admin'} onPress={() => {
-            setAccountType('admin');
-            setError('');
-          }} />
         </Options>
 
         <Field label="Full name" error={showValidation ? nameError : undefined} value={name} onChangeText={setName} autoComplete="name" maxLength={160} editable={!busy} />
@@ -195,9 +191,6 @@ export default function Signup() {
           )}
         </>}
 
-        {catalogState === 'ready' && accountType === 'admin' && (
-          <FormMessage message="New Administrator accounts require verification and approval from an existing System Administrator before access is activated." />
-        )}
         {catalogState === 'ready' && (accountType === 'faculty' || accountType === 'office_staff') && (
           <FormMessage message="Standard faculty and staff roles are granted the same baseline institutional access scope. Your account will be submitted to the Admin approval queue." />
         )}
