@@ -18,7 +18,7 @@ export const themeColors = {
   inputOnDark: 'rgba(255,255,255,0.12)',
 } as const;
 
-const semantic = { danger: themeColors.text, success: themeColors.primary, warning: themeColors.text } as const;
+const semantic = { danger: '#B42318', success: themeColors.primary, warning: themeColors.text } as const;
 
 const palette = {
   background: themeColors.bg,
