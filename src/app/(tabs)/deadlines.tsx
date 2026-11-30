@@ -11,7 +11,7 @@ import {
   Receipt,
   Sparkles,
 } from 'lucide-react-native';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { styles as cardStyles } from '../../components/announcements/AnnouncementCard';
 import { BouncyPressable } from '../../components/ui/BouncyPressable';
@@ -246,45 +246,43 @@ export default function DeadlinesScreen() {
       </View>
 
       {/* Scope Filter Tabs */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <View style={{ flexDirection: 'row', gap: 8, marginVertical: 2 }}>
-          <BouncyPressable
-            onPress={() => setScopeFilter('all')}
-            style={[styles.filterChip, scopeFilter === 'all' && styles.filterChipActive]}
-          >
-            <Text style={[styles.filterText, scopeFilter === 'all' && styles.filterTextActive]}>
-              All Categories ({deadlines.length})
-            </Text>
-          </BouncyPressable>
-          <BouncyPressable
-            onPress={() => setScopeFilter('assignments')}
-            style={[styles.filterChip, scopeFilter === 'assignments' && styles.filterChipActive]}
-          >
-            <Text style={[styles.filterText, scopeFilter === 'assignments' && styles.filterTextActive]}>
-              Assignments
-            </Text>
-          </BouncyPressable>
-          <BouncyPressable
-            onPress={() => setScopeFilter('fees_forms')}
-            style={[styles.filterChip, scopeFilter === 'fees_forms' && styles.filterChipActive]}
-          >
-            <Text style={[styles.filterText, scopeFilter === 'fees_forms' && styles.filterTextActive]}>
-              Fees & Forms
-            </Text>
-          </BouncyPressable>
-          <BouncyPressable
-            onPress={() => setScopeFilter('exams')}
-            style={[styles.filterChip, scopeFilter === 'exams' && styles.filterChipActive]}
-          >
-            <Text style={[styles.filterText, scopeFilter === 'exams' && styles.filterTextActive]}>
-              Exams
-            </Text>
-          </BouncyPressable>
-        </View>
-      </ScrollView>
+      <View style={styles.filterRow}>
+        <BouncyPressable
+          onPress={() => setScopeFilter('all')}
+          style={[styles.filterChip, scopeFilter === 'all' && styles.filterChipActive]}
+        >
+          <Text style={[styles.filterText, scopeFilter === 'all' && styles.filterTextActive]}>
+            All Categories ({deadlines.length})
+          </Text>
+        </BouncyPressable>
+        <BouncyPressable
+          onPress={() => setScopeFilter('assignments')}
+          style={[styles.filterChip, scopeFilter === 'assignments' && styles.filterChipActive]}
+        >
+          <Text style={[styles.filterText, scopeFilter === 'assignments' && styles.filterTextActive]}>
+            Assignments
+          </Text>
+        </BouncyPressable>
+        <BouncyPressable
+          onPress={() => setScopeFilter('fees_forms')}
+          style={[styles.filterChip, scopeFilter === 'fees_forms' && styles.filterChipActive]}
+        >
+          <Text style={[styles.filterText, scopeFilter === 'fees_forms' && styles.filterTextActive]}>
+            Fees & Forms
+          </Text>
+        </BouncyPressable>
+        <BouncyPressable
+          onPress={() => setScopeFilter('exams')}
+          style={[styles.filterChip, scopeFilter === 'exams' && styles.filterChipActive]}
+        >
+          <Text style={[styles.filterText, scopeFilter === 'exams' && styles.filterTextActive]}>
+            Exams
+          </Text>
+        </BouncyPressable>
+      </View>
 
       {/* Status Filter Toggle */}
-      <View style={{ flexDirection: 'row', gap: 6, marginVertical: 4 }}>
+      <View style={styles.filterRow}>
         <BouncyPressable
           onPress={() => setStatusFilter('active')}
           style={[styles.statusToggle, statusFilter === 'active' && styles.statusToggleActive]}
@@ -347,7 +345,7 @@ export default function DeadlinesScreen() {
               formStyles.panel,
               {
                 borderWidth: 1.5,
-                borderColor: item.isExpired ? '#E2E8F0' : colors.brandPrimary + '40',
+                borderColor: item.isExpired ? colors.controlBorder : colors.brandPrimary,
                 padding: spacing.sm,
                 gap: 6,
               },
@@ -403,43 +401,50 @@ export default function DeadlinesScreen() {
 }
 
 const styles = StyleSheet.create({
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.xs },
   filterChip: {
+    alignItems: 'center',
+    justifyContent: 'center',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: layout.pillRadius,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.bgSurface,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    borderColor: colors.controlBorder,
   },
   filterChipActive: {
-    backgroundColor: colors.brandPrimary,
+    backgroundColor: colors.pillActiveBg,
     borderColor: colors.brandPrimary,
   },
   filterText: {
+    textAlign: 'center',
     fontFamily: typography.medium,
     fontSize: 13,
     color: colors.inkPrimary,
   },
   filterTextActive: {
-    color: colors.bgSurface,
+    color: colors.onAction,
     fontFamily: typography.heading,
   },
   statusToggle: {
+    alignItems: 'center',
+    justifyContent: 'center',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 8,
     backgroundColor: colors.bgSubtle,
   },
   statusToggleActive: {
-    backgroundColor: colors.inkPrimary,
+    backgroundColor: colors.pillActiveBg,
   },
   statusToggleText: {
+    textAlign: 'center',
     fontFamily: typography.medium,
     fontSize: 12,
     color: colors.inkSecondary,
   },
   statusToggleTextActive: {
-    color: colors.bgSurface,
+    color: colors.onAction,
     fontFamily: typography.heading,
   },
 });

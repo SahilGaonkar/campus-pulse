@@ -443,14 +443,14 @@ export default function UpdatesScreen() {
 
   // Type-specific accent colors for visual differentiation
   const typeAccent: Record<UpdateItem['type'], { strip: string; iconBg: string; iconColor: string }> = {
-    announcement_edit: { strip: '#8B5CF6', iconBg: '#EDE9FE', iconColor: '#7C3AED' },   // Purple
-    post_edit:         { strip: '#3B82F6', iconBg: '#DBEAFE', iconColor: '#2563EB' },   // Blue
-    timetable_edit:    { strip: '#F59E0B', iconBg: '#FEF3C7', iconColor: '#D97706' },   // Amber
-    grade_awarded:     { strip: '#10B981', iconBg: '#D1FAE5', iconColor: '#059669' },   // Green
-    private_comment:   { strip: '#EC4899', iconBg: '#FCE7F3', iconColor: '#DB2777' },   // Pink
-    query_reply:       { strip: '#F97316', iconBg: '#FFEDD5', iconColor: '#EA580C' },   // Orange
-    discussion_reply:  { strip: '#6366F1', iconBg: '#E0E7FF', iconColor: '#4F46E5' },   // Indigo
-    new_discussion:    { strip: '#14B8A6', iconBg: '#CCFBF1', iconColor: '#0D9488' },   // Teal
+    announcement_edit: { strip: colors.brandPrimary, iconBg: colors.pastelLavender, iconColor: colors.brandPrimary },
+    post_edit:         { strip: colors.brandPrimary, iconBg: colors.bgSubtle, iconColor: colors.brandPrimary },
+    timetable_edit:    { strip: colors.brandPrimary, iconBg: statusColors.expired.background, iconColor: colors.brandPrimary },
+    grade_awarded:     { strip: colors.brandPrimary, iconBg: colors.pastelMint, iconColor: colors.brandPrimary },
+    private_comment:   { strip: colors.brandPrimary, iconBg: colors.bgSubtle, iconColor: colors.brandPrimary },
+    query_reply:       { strip: colors.brandPrimary, iconBg: colors.bgSubtle, iconColor: colors.brandPrimary },
+    discussion_reply:  { strip: colors.brandPrimary, iconBg: colors.bgSubtle, iconColor: colors.brandPrimary },
+    new_discussion:    { strip: colors.brandPrimary, iconBg: colors.pastelMint, iconColor: colors.brandPrimary },
   };
 
   function getIcon(type: UpdateItem['type']) {
@@ -708,30 +708,33 @@ export default function UpdatesScreen() {
 
 const styles = StyleSheet.create({
   filterChip: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: layout.pillRadius,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.bgSurface,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    borderColor: colors.controlBorder,
   },
   filterChipActive: {
-    backgroundColor: colors.brandPrimary,
-    borderColor: colors.brandPrimary,
+    backgroundColor: colors.pillActiveBg,
+    borderColor: colors.controlBorder,
   },
   filterText: {
-    fontFamily: typography.medium,
+    fontFamily: typography.semibold,
     fontSize: 13,
+    lineHeight: 18,
     color: colors.inkPrimary,
   },
   filterTextActive: {
-    color: colors.bgSurface,
-    fontFamily: typography.heading,
+    color: colors.onAction,
   },
   // ─── Update Card ───
   updateCard: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.bgSurface,
     borderRadius: radius.panel,
     overflow: 'hidden',
     borderWidth: layout.hairline,
@@ -780,14 +783,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.inkSecondary,
     lineHeight: 18,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.bgSubtle,
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
     overflow: 'hidden',
   },
   changeCard: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.bgSubtle,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,

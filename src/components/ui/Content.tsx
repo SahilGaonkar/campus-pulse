@@ -19,8 +19,8 @@ export function Card({ style, appearance, ...props }: ViewProps & { appearance?:
   }, style]} />;
 }
 
-export function ClassCard({ title, subtitle, teacher, accent, onPress, disabled, href, footer, appearance }: {
-  title: string; subtitle?: string; teacher: string; accent: Accent; onPress?: () => void;
+export function ClassCard({ title, subtitle, code, term, teacher, accent, onPress, disabled, href, footer, appearance }: {
+  title: string; subtitle?: string; code?: string; term?: string; teacher: string; accent: Accent; onPress?: () => void;
   disabled?: boolean; href?: Href; footer?: ReactNode;
   appearance?: 'system' | 'light' | 'dark';
 }) {
@@ -29,21 +29,28 @@ export function ClassCard({ title, subtitle, teacher, accent, onPress, disabled,
   const action = (
       <BouncyPressable
         accessibilityRole={href && !disabled ? 'link' : 'button'}
-        accessibilityLabel={[title, subtitle, teacher].filter(Boolean).join(', ')}
+        accessibilityLabel={[title, code, subtitle, term, teacher].filter(Boolean).join(', ')}
         onPress={onPress}
         disabled={disabled}
-        style={disabled && styles.disabled}
+        style={StyleSheet.flatten([styles.grow, disabled && styles.disabled])}
         hoverStyle={{ backgroundColor: colors.surfaceMuted }}
         pressedStyle={{ backgroundColor: colors.surfaceMuted }}
       >
-        <View style={{ padding: space.md, gap: space.xxs, backgroundColor: tint.background,
+        <View style={{ padding: space.md, gap: space.xxs, backgroundColor: tint.background, flex: 1,
+          borderLeftWidth: 4, borderLeftColor: tint.text,
           borderTopLeftRadius: radius.panel, borderTopRightRadius: radius.panel }}>
           <Text style={[type.title, { color: tint.text }]}>{title}</Text>
           {subtitle ? <Text style={[type.body, { color: tint.text }]}>{subtitle}</Text> : null}
+          {code || term ? (
+            <View style={[styles.row, { flexWrap: 'wrap', gap: space.sm }]}>
+              {code ? <Text style={[type.caption, { color: tint.text }]}>Code {code}</Text> : null}
+              {term ? <Text style={[type.caption, { color: tint.text }]}>{term}</Text> : null}
+            </View>
+          ) : null}
         </View>
         <View style={[styles.row, { padding: space.md, gap: space.sm }]}>
-          <Text style={[type.body, styles.grow, { color: colors.textMuted }]}>{teacher}</Text>
-          <ChevronRight size={20} color={colors.textMuted} accessible={false} aria-hidden />
+          <Text style={[type.body, styles.grow, { color: colors.text }]}>{teacher}</Text>
+          <ChevronRight size={20} color={colors.focus} aria-hidden />
         </View>
       </BouncyPressable>
   );
@@ -67,7 +74,7 @@ export function ListItem({ title, subtitle, leading, trailing, onPress, disabled
     {leading}
     <View style={styles.grow}>
       <Text style={[type.label, { color: colors.text }]}>{title}</Text>
-      {subtitle ? <Text style={[type.caption, { color: colors.textMuted }]}>{subtitle}</Text> : null}
+      {subtitle ? <Text style={[type.caption, { color: colors.text }]}>{subtitle}</Text> : null}
     </View>
     {trailing}
   </>;
@@ -112,7 +119,7 @@ export function EmptyState({ title, description, action, appearance }: {
   return (
     <View style={{ gap: space.xs, paddingVertical: space.lg, alignItems: 'flex-start' }}>
       <Text accessibilityRole="header" style={[type.title, { color: colors.text }]}>{title}</Text>
-      <Text style={[type.body, { color: colors.textMuted }]}>{description}</Text>
+      <Text style={[type.body, { color: colors.text }]}>{description}</Text>
       {action ? <Button {...action} variant="secondary" appearance={appearance} /> : null}
     </View>
   );

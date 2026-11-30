@@ -211,12 +211,12 @@ export default function ClassroomsScreen() {
   const getTypeBadge = (type: ClassroomType) => {
     switch (type) {
       case 'lab':
-        return { label: 'Lab', color: '#7C3AED', bg: '#F5F3FF', border: '#DDD6FE' };
+        return { label: 'Lab', color: colors.inkPrimary, bg: colors.bgSubtle, border: colors.controlBorder };
       case 'class_and_lab':
-        return { label: 'Class + Lab', color: '#0284C7', bg: '#F0F9FF', border: '#BAE6FD' };
+        return { label: 'Class + Lab', color: colors.inkPrimary, bg: colors.bgSubtle, border: colors.controlBorder };
       case 'classroom':
       default:
-        return { label: 'Classroom', color: '#059669', bg: '#ECFDF5', border: '#A7F3D0' };
+        return { label: 'Classroom', color: colors.inkPrimary, bg: colors.bgSubtle, border: colors.controlBorder };
     }
   };
 
@@ -229,7 +229,7 @@ export default function ClassroomsScreen() {
           style={styles.backButton}
           accessibilityLabel="Go back"
         >
-          <ArrowLeft size={22} color="#111827" />
+          <ArrowLeft size={22} color={colors.inkPrimary} />
         </TouchableOpacity>
         <View style={styles.headerTitleWrap}>
           <Text style={styles.headerTitle}>Classroom Management</Text>
@@ -237,11 +237,12 @@ export default function ClassroomsScreen() {
         </View>
         {canManage && (
           <TouchableOpacity
+            {...{ dataSet: { themeButton: 'primary' } }}
             style={styles.createBtn}
             onPress={openCreateModal}
             accessibilityLabel="Add new classroom"
           >
-            <Plus size={18} color="#FFFFFF" />
+            <Plus size={18} color={colors.onAction} />
             <Text style={styles.createBtnText}>Add</Text>
           </TouchableOpacity>
         )}
@@ -250,17 +251,19 @@ export default function ClassroomsScreen() {
       {/* Search and Filters */}
       <View style={styles.searchSection}>
         <View style={styles.searchBar}>
-          <Search size={18} color="#9CA3AF" />
+          <Search size={18} color={colors.inkSecondary} />
           <TextInput
             style={styles.searchInput}
             placeholder="Search by code, room name, building..."
-            placeholderTextColor="#9CA3AF"
+            selectionColor={colors.selection}
+            placeholderTextColor={colors.inkSecondary}
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
         </View>
 
         <ScrollView
+          indicatorStyle="black"
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.filterRow}
@@ -295,17 +298,18 @@ export default function ClassroomsScreen() {
       {/* Main List */}
       {loading ? (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#2563EB" />
+          <ActivityIndicator size="large" color={colors.brandPrimary} />
           <Text style={styles.loadingText}>Loading registered classrooms...</Text>
         </View>
       ) : (
         <ScrollView
+          indicatorStyle="black"
           contentContainerStyle={styles.listContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
           {filteredClassrooms.length === 0 ? (
             <View style={styles.emptyCard}>
-              <DoorOpen size={48} color="#9CA3AF" />
+              <DoorOpen size={48} color={colors.inkSecondary} />
               <Text style={styles.emptyTitle}>No Classrooms Found</Text>
               <Text style={styles.emptyDesc}>
                 {searchQuery
@@ -313,8 +317,8 @@ export default function ClassroomsScreen() {
                   : 'No classrooms registered yet. Staff can click "+ Add" above to register physical rooms and labs.'}
               </Text>
               {canManage && (
-                <TouchableOpacity style={styles.addFirstBtn} onPress={openCreateModal}>
-                  <Plus size={18} color="#FFFFFF" />
+                <TouchableOpacity {...{ dataSet: { themeButton: 'primary' } }} style={styles.addFirstBtn} onPress={openCreateModal}>
+                  <Plus size={18} color={colors.onAction} />
                   <Text style={styles.addFirstBtnText}>Register First Classroom</Text>
                 </TouchableOpacity>
               )}
@@ -344,12 +348,12 @@ export default function ClassroomsScreen() {
 
                   <View style={styles.roomMetaRow}>
                     <View style={styles.metaItem}>
-                      <Users size={16} color="#6B7280" />
+                      <Users size={16} color={colors.inkSecondary} />
                       <Text style={styles.metaText}>Capacity: {room.capacity} seats</Text>
                     </View>
                     {room.building && (
                       <View style={styles.metaItem}>
-                        <Building size={16} color="#6B7280" />
+                        <Building size={16} color={colors.inkSecondary} />
                         <Text style={styles.metaText}>{room.building}</Text>
                       </View>
                     )}
@@ -365,7 +369,7 @@ export default function ClassroomsScreen() {
                         disabled={deleting}
                         onPress={() => openEditModal(room)}
                       >
-                        <Edit2 size={15} color="#2563EB" />
+                        <Edit2 size={15} color={colors.brandPrimary} />
                         <Text style={styles.editBtnText}>Edit</Text>
                       </TouchableOpacity>
                     )}
@@ -381,7 +385,7 @@ export default function ClassroomsScreen() {
                               <Text>Cancel</Text>
                             </TouchableOpacity>
                             <TouchableOpacity style={styles.editBtn} disabled={deleting} onPress={() => void handleDelete(room)}>
-                              <Text style={{ color: '#B91C1C' }}>{deleting ? 'Deleting…' : 'Confirm delete'}</Text>
+                              <Text style={{ color: colors.danger }}>{deleting ? 'Deleting…' : 'Confirm delete'}</Text>
                             </TouchableOpacity>
                           </View>
                         </>
@@ -390,7 +394,7 @@ export default function ClassroomsScreen() {
                           setDeleteError('');
                           setConfirmDeleteId(room.id);
                         }}>
-                          <Text style={{ color: '#B91C1C' }}>Delete</Text>
+                          <Text style={{ color: colors.danger }}>Delete</Text>
                         </TouchableOpacity>
                       )}
                     </View>
@@ -435,7 +439,8 @@ export default function ClassroomsScreen() {
                   value={roomCode}
                   onChangeText={setRoomCode}
                   placeholder="e.g. CR-101, LAB-B, SEMINAR-1"
-                  placeholderTextColor="#9CA3AF"
+                  selectionColor={colors.selection}
+                  placeholderTextColor={colors.inkSecondary}
                   autoCapitalize="characters"
                   editable={!editingRoom}
                 />
@@ -464,9 +469,9 @@ export default function ClassroomsScreen() {
                         <View style={styles.typeOptionHeader}>
                           <IconComponent
                             size={18}
-                            color={isSelected ? '#2563EB' : '#6B7280'}
+                            color={isSelected ? colors.inkPrimary : colors.brandPrimary}
                           />
-                          {isSelected && <Check size={16} color="#2563EB" />}
+                          {isSelected && <Check size={16} color={colors.brandPrimary} />}
                         </View>
                         <Text
                           style={[
@@ -493,7 +498,8 @@ export default function ClassroomsScreen() {
                   value={name}
                   onChangeText={setName}
                   placeholder="e.g. Computer Science Lab 1, Lecture Hall 201"
-                  placeholderTextColor="#9CA3AF"
+                  selectionColor={colors.selection}
+                  placeholderTextColor={colors.inkSecondary}
                 />
               </View>
 
@@ -507,7 +513,8 @@ export default function ClassroomsScreen() {
                   value={capacity}
                   onChangeText={setCapacity}
                   placeholder="e.g. 60"
-                  placeholderTextColor="#9CA3AF"
+                  selectionColor={colors.selection}
+                  placeholderTextColor={colors.inkSecondary}
                   keyboardType="numeric"
                 />
               </View>
@@ -520,7 +527,8 @@ export default function ClassroomsScreen() {
                   value={building}
                   onChangeText={setBuilding}
                   placeholder="e.g. Science Block, Academic Wing A"
-                  placeholderTextColor="#9CA3AF"
+                  selectionColor={colors.selection}
+                  placeholderTextColor={colors.inkSecondary}
                 />
               </View>
             </ScrollView>
@@ -528,6 +536,7 @@ export default function ClassroomsScreen() {
             {/* Modal Actions */}
             <View style={styles.modalFooter}>
               <TouchableOpacity
+                {...{ dataSet: { themeButton: 'secondary' } }}
                 style={styles.cancelBtn}
                 onPress={() => setModalVisible(false)}
                 disabled={saving}
@@ -535,12 +544,13 @@ export default function ClassroomsScreen() {
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
+                {...{ dataSet: { themeButton: 'primary' } }}
                 style={[styles.saveBtn, saving && styles.btnDisabled]}
                 onPress={handleSave}
                 disabled={saving}
               >
                 {saving ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <ActivityIndicator size="small" color={colors.onAction} />
                 ) : (
                   <Text style={styles.saveBtnText}>
                     {editingRoom ? 'Update Classroom' : 'Create Classroom'}
@@ -585,13 +595,13 @@ const styles = StyleSheet.create({
   },
   headerSubtitle: {
     fontSize: 12,
-    color: '#6B7280',
+    color: colors.inkSecondary,
     marginTop: 2,
   },
   createBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.action,
+    backgroundColor: colors.pillActiveBg,
     minHeight: layout.minHitTarget,
     alignSelf: 'flex-start',
     paddingVertical: 8,
@@ -600,23 +610,23 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   createBtnText: {
-    color: '#FFFFFF',
+    color: colors.onAction,
     fontWeight: '600',
     fontSize: 14,
   },
   searchSection: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.bgSurface,
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: colors.controlBorder,
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.bgSurface,
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: colors.controlBorder,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -626,7 +636,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 14,
-    color: '#111827',
+    color: colors.inkPrimary,
     padding: 0,
   },
   filterRow: {
@@ -637,21 +647,21 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: 16,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.bgSubtle,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.controlBorder,
   },
   filterChipActive: {
-    backgroundColor: '#EFF6FF',
-    borderColor: '#2563EB',
+    backgroundColor: colors.bgSubtle,
+    borderColor: colors.brandPrimary,
   },
   filterChipText: {
     fontSize: 13,
-    color: '#4B5563',
+    color: colors.inkSecondary,
     fontWeight: '500',
   },
   filterChipTextActive: {
-    color: '#2563EB',
+    color: colors.inkPrimary,
     fontWeight: '600',
   },
   centerContainer: {
@@ -662,7 +672,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     marginTop: 12,
-    color: '#6B7280',
+    color: colors.inkSecondary,
     fontSize: 14,
   },
   listContent: {
@@ -674,23 +684,23 @@ const styles = StyleSheet.create({
     paddingBottom: space.xxl,
   },
   emptyCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.bgSurface,
     borderRadius: 12,
     padding: 32,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.controlBorder,
     marginTop: 20,
   },
   emptyTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#111827',
+    color: colors.inkPrimary,
     marginTop: 12,
   },
   emptyDesc: {
     fontSize: 13,
-    color: '#6B7280',
+    color: colors.inkSecondary,
     textAlign: 'center',
     marginTop: 6,
     lineHeight: 18,
@@ -699,7 +709,7 @@ const styles = StyleSheet.create({
   addFirstBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.action,
+    backgroundColor: colors.pillActiveBg,
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 8,
@@ -707,16 +717,16 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
   addFirstBtnText: {
-    color: '#FFFFFF',
+    color: colors.onAction,
     fontWeight: '600',
     fontSize: 14,
   },
   roomCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.bgSurface,
     borderRadius: radius.panel,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.controlBorder,
   },
   roomCardHeader: {
     flexDirection: 'row',
@@ -725,13 +735,13 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   roomCodeBadge: {
-    backgroundColor: '#1E293B',
+    backgroundColor: colors.pillActiveBg,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 6,
   },
   roomCodeText: {
-    color: '#FFFFFF',
+    color: colors.onAction,
     fontSize: 13,
     fontWeight: '700',
     letterSpacing: 0.5,
@@ -749,7 +759,7 @@ const styles = StyleSheet.create({
   roomName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#111827',
+    color: colors.inkPrimary,
     marginBottom: 8,
   },
   roomMetaRow: {
@@ -764,19 +774,19 @@ const styles = StyleSheet.create({
   },
   metaText: {
     fontSize: 13,
-    color: '#4B5563',
+    color: colors.inkSecondary,
   },
   roomCardFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
+    borderTopColor: colors.controlBorder,
     paddingTop: 10,
   },
   usageHint: {
     fontSize: 11,
-    color: '#9CA3AF',
+    color: colors.inkSecondary,
     flex: 1,
     marginRight: 10,
   },
@@ -786,21 +796,21 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 10,
     borderRadius: 6,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: colors.bgSubtle,
     gap: 4,
   },
   editBtnText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#2563EB',
+    color: colors.inkPrimary,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: colors.scrim,
     justifyContent: 'flex-end',
   },
   modalCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.bgSurface,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     maxHeight: '90%',
@@ -809,16 +819,16 @@ const styles = StyleSheet.create({
   modalHeader: {
     padding: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: colors.controlBorder,
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#111827',
+    color: colors.inkPrimary,
   },
   modalSubtitle: {
     fontSize: 13,
-    color: '#6B7280',
+    color: colors.inkSecondary,
     marginTop: 4,
   },
   modalBody: {
@@ -830,29 +840,29 @@ const styles = StyleSheet.create({
   inputLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#374151',
+    color: colors.inkPrimary,
     marginBottom: 6,
   },
   requiredStar: {
-    color: '#DC2626',
+    color: colors.danger,
   },
   input: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.bgSurface,
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: colors.controlBorder,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    color: '#111827',
+    color: colors.inkPrimary,
   },
   inputDisabled: {
-    backgroundColor: '#F3F4F6',
-    color: '#6B7280',
+    backgroundColor: colors.bgSubtle,
+    color: colors.inkSecondary,
   },
   inputHint: {
     fontSize: 11,
-    color: '#6B7280',
+    color: colors.inkSecondary,
     marginTop: 4,
   },
   typeSelectorGrid: {
@@ -860,14 +870,14 @@ const styles = StyleSheet.create({
   },
   typeOptionCard: {
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.controlBorder,
     borderRadius: 8,
     padding: 12,
-    backgroundColor: '#FAFAFA',
+    backgroundColor: colors.bgSurface,
   },
   typeOptionSelected: {
-    borderColor: '#2563EB',
-    backgroundColor: '#EFF6FF',
+    borderColor: colors.brandPrimary,
+    backgroundColor: colors.bgSubtle,
   },
   typeOptionHeader: {
     flexDirection: 'row',
@@ -878,14 +888,14 @@ const styles = StyleSheet.create({
   typeOptionLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#374151',
+    color: colors.inkPrimary,
   },
   typeOptionLabelSelected: {
-    color: '#2563EB',
+    color: colors.inkPrimary,
   },
   typeOptionDesc: {
     fontSize: 12,
-    color: '#6B7280',
+    color: colors.inkSecondary,
     marginTop: 2,
   },
   modalFooter: {
@@ -894,7 +904,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
+    borderTopColor: colors.controlBorder,
     gap: 12,
   },
   cancelBtn: {
@@ -902,15 +912,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: colors.brandPrimary,
   },
   cancelBtnText: {
     fontSize: 14,
-    color: '#374151',
+    color: colors.inkSecondary,
     fontWeight: '600',
   },
   saveBtn: {
-    backgroundColor: colors.action,
+    backgroundColor: colors.pillActiveBg,
     paddingVertical: 10,
     paddingHorizontal: 20,
     borderRadius: 8,
@@ -920,7 +930,7 @@ const styles = StyleSheet.create({
   },
   saveBtnText: {
     fontSize: 14,
-    color: '#FFFFFF',
+    color: colors.onAction,
     fontWeight: '600',
   },
   btnDisabled: {

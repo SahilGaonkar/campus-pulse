@@ -130,7 +130,7 @@ const styles = StyleSheet.create({
   normalContainer: {
     backgroundColor: colors.pastelMint,
     borderWidth: 1,
-    borderColor: colors.pastelMint,
+    borderColor: colors.controlBorder,
   },
   urgentContainer: {
     backgroundColor: statusColors.expired.background,

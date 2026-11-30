@@ -1,6 +1,6 @@
 import { Link } from 'expo-router';
 import { Award, Bell, Bookmark, CalendarDays, CalendarOff, ClipboardCheck, FileText, Megaphone, NotebookPen, Receipt, type LucideIcon } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import type { Announcement } from '../../lib/database.types';
 import { authorityLabels } from '../../lib/conflictDetector';
 import { useAuth } from '../../providers/AuthProvider';
@@ -19,10 +19,11 @@ const categoryIcons = new Map<string, LucideIcon>([
   ['Results', Award],
 ]);
 
-export function AnnouncementCard({ notice, category, publisher, updatedBy, attachments, saved, busy, onSave, onOpen, selected, staticTitle = false, featured = false }: {
+export function AnnouncementCard({ notice, category, publisher, updatedBy, attachments, saved, busy, onSave, onOpen, selected, staticTitle = false, featured = false, style }: {
   notice: Announcement; category?: string; publisher?: string; updatedBy?: string; attachments?: number;
   saved?: boolean; busy?: boolean; onSave?: () => void; featured?: boolean;
   onOpen?: () => void; selected?: boolean; staticTitle?: boolean;
+  style?: StyleProp<ViewStyle>;
 }) {
   const { profile } = useAuth();
   const isStaffOrAdmin = Boolean(profile && profile.role !== 'student');
@@ -42,7 +43,7 @@ export function AnnouncementCard({ notice, category, publisher, updatedBy, attac
   const showDeadline = Boolean(notice.deadline_at);
 
   return (
-    <View style={[formStyles.panel, featured && styles.featured, selected && styles.selected]}>
+    <View style={[formStyles.panel, style, featured && styles.featured, selected && styles.selected]}>
       <View style={styles.cardHeader}>
         {!featured && (
           <View style={styles.categoryBadge}>
@@ -92,7 +93,7 @@ export function AnnouncementCard({ notice, category, publisher, updatedBy, attac
             <View style={{ gap: 2 }}>
               <Text style={styles.meta}>{notice.last_change_summary.split('; ')[0]}</Text>
               {isStaffOrAdmin && updatedBy ? (
-                <Text style={[styles.meta, { color: colors.brandPrimary, fontWeight: '600' }]}>
+                <Text style={[styles.meta, { color: colors.inkPrimary, fontWeight: '600' }]}>
                   Edited by: {updatedBy}
                 </Text>
               ) : null}

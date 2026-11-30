@@ -1,9 +1,9 @@
 import { JetBrainsMono_400Regular } from '@expo-google-fonts/jetbrains-mono';
 import { PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { createElement, useEffect, useState } from 'react';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import Animated, { FadeOut, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
@@ -16,7 +16,7 @@ import { errorMessage } from '../lib/campus';
 import { supabase } from '../lib/supabase';
 import { AuthProvider, useAuth } from '../providers/AuthProvider';
 import { useReducedMotion } from '../theme/motion';
-import { colors, layout, spacing, typography } from '../theme/tokens';
+import { colors, layout, spacing, themeColors, typography } from '../theme/tokens';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -117,9 +117,75 @@ const styles = StyleSheet.create({
   emblem: { width: 120, height: 120 },
   launchCaption: { position: 'absolute', top: '50%', marginTop: 64, alignItems: 'center', gap: spacing.sm },
   wordmark: { color: colors.inkPrimary, fontSize: 28, fontWeight: '700' },
-  track: { width: 144, height: 5, overflow: 'hidden', backgroundColor: colors.bgSubtle, borderRadius: layout.pillRadius },
-  progress: { height: '100%', backgroundColor: colors.brandPrimary, borderRadius: layout.pillRadius },
+  track: { width: 144, height: 5, overflow: 'hidden', backgroundColor: themeColors.primary, borderRadius: layout.pillRadius },
+  progress: { height: '100%', backgroundColor: themeColors.accentLime, borderRadius: layout.pillRadius },
 });
+
+const navigationTheme = {
+  ...DefaultTheme,
+  colors: {
+    background: themeColors.bg,
+    card: themeColors.surface,
+    border: themeColors.border,
+    primary: themeColors.primary,
+    text: themeColors.text,
+    notification: colors.danger,
+  },
+};
+
+const webTheme = `
+  :root {
+    --color-bg: ${themeColors.bg};
+    --color-surface: ${themeColors.surface};
+    --color-surface-muted: ${themeColors.surfaceMuted};
+    --color-primary: ${themeColors.primary};
+    --color-primary-light: ${themeColors.primaryLight};
+    --color-accent-lime: ${themeColors.accentLime};
+    --color-accent-green: ${themeColors.accentGreen};
+    --color-accent-lavender: ${themeColors.accentLavender};
+    --color-tint-lavender: ${themeColors.tintLavender};
+    --color-tint-peach: ${themeColors.tintPeach};
+    --color-tint-mint: ${themeColors.tintMint};
+    --color-text: ${themeColors.text};
+    --color-text-muted: ${themeColors.textMuted};
+    --color-text-on-dark: ${themeColors.textOnDark};
+    --color-text-on-dark-muted: ${themeColors.textOnDarkMuted};
+    --color-input-on-dark: ${themeColors.inputOnDark};
+    color-scheme: light;
+    background-color: var(--color-bg);
+  }
+  * { scrollbar-color: var(--color-primary-light) var(--color-bg); }
+  ::selection { background: var(--color-accent-lime); color: var(--color-text); }
+  :is(a, button, input, textarea, [role="button"], [role="tab"]):focus-visible {
+    outline: 2px solid var(--color-primary-light);
+    outline-offset: 2px;
+  }
+  input, textarea { accent-color: var(--color-primary-light); caret-color: var(--color-text); }
+  a { text-decoration-color: var(--color-primary-light); }
+  @media (hover: hover) {
+    [role="tab"][aria-selected="true"]:hover svg.lucide { stroke: var(--color-text-on-dark); }
+    a:hover { text-decoration-color: var(--color-text); }
+    a:hover, a[role="link"]:hover > [dir],
+    [data-theme-button]:not([aria-disabled="true"]):hover > [dir] {
+      color: var(--color-text) !important;
+    }
+    :is(a, [role="button"], [role="tab"]):not([aria-disabled="true"]):hover svg.lucide {
+      stroke: var(--color-text);
+    }
+    [data-theme-button="secondary"]:not([aria-disabled="true"]):hover {
+      background-color: var(--color-surface-muted) !important;
+    }
+    [data-theme-button="primary"]:not([aria-disabled="true"]):hover {
+      background-color: var(--color-accent-lime) !important;
+    }
+    [data-theme-button="primary"]:not([aria-disabled="true"]):hover > [dir] {
+      color: var(--color-text) !important;
+    }
+    [data-theme-button="primary"]:not([aria-disabled="true"]):hover > svg {
+      stroke: var(--color-text);
+    }
+  }
+`;
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -133,7 +199,10 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bgCanvas }}>
       <StatusBar style="dark" />
-      <AuthProvider><RootNavigator fontsReady={loaded || Boolean(error)} /></AuthProvider>
+      {Platform.OS === 'web' && createElement('style', null, webTheme)}
+      <ThemeProvider value={navigationTheme}>
+        <AuthProvider><RootNavigator fontsReady={loaded || Boolean(error)} /></AuthProvider>
+      </ThemeProvider>
     </GestureHandlerRootView>
   );
 }

@@ -22,7 +22,7 @@ export function CampusScreen({ title, description, auth = false, showBrand = fal
     ? <Image source={require('../../../assets/logo.png')} resizeMode="contain" style={styles.mark} />
     : null;
   const content = (
-    <ScrollView scrollEnabled={!split} keyboardShouldPersistTaps="handled" contentContainerStyle={[
+    <ScrollView indicatorStyle="black" scrollEnabled={!split} keyboardShouldPersistTaps="handled" contentContainerStyle={[
       styles.content, { paddingHorizontal: contentLayout.gutter[breakpoint] },
       wide && styles.wideContent, split && styles.splitContent, auth && styles.authContent,
     ]}>
@@ -50,7 +50,7 @@ export function CampusScreen({ title, description, auth = false, showBrand = fal
             <Text accessibilityRole="header" style={styles.title}>{title}</Text>
             {headerAccessory}
           </View>
-          {description ? <Text style={formStyles.body}>{description}</Text> : null}
+          {description ? <Text style={[formStyles.body, styles.muted]}>{description}</Text> : null}
           {children}
         </>
       )}
@@ -79,7 +79,8 @@ const styles = StyleSheet.create({
   authTitle: { ...type.title },
   keyboard: { flex: 1 },
   authContent: { flexGrow: 1, justifyContent: 'center', maxWidth: contentLayout.dialogWidth },
-  tagline: { ...type.body, color: colors.inkSecondary },
+  tagline: { ...type.body, color: palettes.light.textMuted },
+  muted: { color: palettes.light.textMuted },
   mark: { width: 36, height: 36 },
   brand: { alignItems: 'center', flexDirection: 'row', gap: spacing.xs },
   wordmark: { color: colors.inkPrimary, fontFamily: typography.heading, fontSize: 22 },

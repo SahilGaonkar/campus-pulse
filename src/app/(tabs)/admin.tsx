@@ -256,10 +256,10 @@ export default function Admin() {
 
       {data && <>
         {/* Requirement 3: Enrolment Statistics Prominently Positioned at Top */}
-        <View style={[formStyles.panel, { backgroundColor: colors.pastelMint, borderWidth: 1, borderColor: colors.pastelMint, gap: spacing.xs }]}>
+        <View style={[formStyles.panel, { backgroundColor: colors.pastelMint, borderWidth: 1, borderColor: colors.controlBorder, gap: spacing.xs }]}>
           <View style={[styles.line, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
             <Text style={[formStyles.subheading, { color: colors.inkPrimary }]}>Campus Enrolment Statistics</Text>
-            <Text style={[styles.pill, { backgroundColor: colors.brandPrimary, color: colors.bgSurface }]}>
+            <Text style={[styles.pill, { backgroundColor: colors.pillActiveBg, color: colors.onAction }]}>
               {data.users.filter((u) => u.role === 'student').length} Enrolled Students
             </Text>
           </View>
@@ -297,7 +297,7 @@ export default function Admin() {
             </BouncyPressable>
             <BouncyPressable
               onPress={() => setSection('queries_reports')}
-              style={[styles.pill, { backgroundColor: totalAdminQueriesAndReports > 0 ? '#FFE8ED' : colors.bgSurface }]}
+              style={[styles.pill, { backgroundColor: totalAdminQueriesAndReports > 0 ? statusColors.expired.background : colors.bgSurface }]}
             >
               <Text style={{ color: totalAdminQueriesAndReports > 0 ? statusColors.expired.text : colors.inkPrimary, fontWeight: '700', fontSize: 13 }}>
                 Queries & Reports ({totalAdminQueriesAndReports})
@@ -415,7 +415,7 @@ export default function Admin() {
                   return (
                     <View key={rep.id} style={formStyles.panel}>
                       <View style={styles.line}>
-                        <Text style={[styles.pill, rep.status === 'pending' ? { backgroundColor: '#FFE8ED', color: statusColors.expired.text } : null]}>
+                        <Text style={[styles.pill, rep.status === 'pending' ? { backgroundColor: statusColors.expired.background, color: statusColors.expired.text } : null]}>
                           {rep.status.toUpperCase()}
                         </Text>
                         {subj ? <Text style={styles.pill}>{subj.code}</Text> : null}
@@ -436,7 +436,7 @@ export default function Admin() {
                         </Text>
                       ) : null}
                       {rep.action_notes ? (
-                        <Text style={[formStyles.body, { color: colors.brandPrimary, fontWeight: '600', marginTop: 4 }]}>
+                        <Text style={[formStyles.body, { color: colors.inkPrimary, fontWeight: '600', marginTop: 4 }]}>
                           Action taken: {rep.action_notes}
                         </Text>
                       ) : null}
@@ -604,7 +604,7 @@ export default function Admin() {
                           Roll #{user.roll_number}
                         </Text>
                       ) : null}
-                      <Text style={[styles.pill, user.is_verified ? { backgroundColor: colors.bgSubtle } : { backgroundColor: '#FFE8ED', color: statusColors.expired.text }]}>
+                      <Text style={[styles.pill, user.is_verified ? { backgroundColor: colors.bgSubtle } : { backgroundColor: statusColors.expired.background, color: statusColors.expired.text }]}>
                         {user.is_verified ? 'Verified' : 'Pending Verification'}
                       </Text>
                     </View>

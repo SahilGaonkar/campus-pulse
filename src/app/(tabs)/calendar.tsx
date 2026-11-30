@@ -67,8 +67,7 @@ export default function Calendar() {
     const deadline = notice.deadline_at ? campusDay(notice.deadline_at) : null;
     const eventDay = notice.event_date;
     const eventEndDay = notice.event_end_date;
-    const cat = categories.get(notice.category_id);
-    const color = cat?.color_hex ?? colors.brandPrimary;
+    const color = colors.brandPrimary;
 
     const noticeDays = new Set<string>();
     if (deadline) noticeDays.add(deadline);
@@ -100,7 +99,7 @@ export default function Calendar() {
       const eventDay = post.event_date;
       const subject = subjectMap.get(post.subject_id);
       for (const day of new Set([deadline, eventDay])) {
-        if (day) dates.set(day, [...dates.get(day) ?? [], { kind: 'subject_post', post, subject, color: '#0F766E' }]);
+        if (day) dates.set(day, [...dates.get(day) ?? [], { kind: 'subject_post', post, subject, color: colors.inkPrimary }]);
       }
     }
   }
@@ -147,10 +146,10 @@ export default function Calendar() {
               return <Pressable key={index} onPress={() => setSelected(key)} accessibilityRole="button"
                 accessibilityState={{ selected: key === selected }} accessibilityLabel={format(date, 'PPPP') + ', ' + entries.length + ' items'}
                 style={[styles.cell, key === selected && styles.selected]}>
-                <Text style={cardStyles.meta}>{date.getDate()}</Text>
+                <Text style={[cardStyles.meta, key === selected && styles.selectedDate]}>{date.getDate()}</Text>
                 <View style={styles.dots}>
                   {dotColors.map((colorHex, idx) => <View key={idx}
-                    style={[styles.dot, { backgroundColor: colorHex }]} />)}
+                    style={[styles.dot, { backgroundColor: key === selected ? colors.selection : colorHex }]} />)}
                 </View>
               </Pressable>;
             })}
@@ -204,7 +203,8 @@ export default function Calendar() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row' },
   cell: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 16 },
-  selected: { backgroundColor: colors.pastelPeriwinkle },
+  selected: { backgroundColor: colors.inkSecondary },
+  selectedDate: { color: colors.onAction },
   weekday: { flex: 1, textAlign: 'center' },
   dots: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 2, minHeight: 5 },
   dot: { width: 5, height: 5, borderRadius: 3 },

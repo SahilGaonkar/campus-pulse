@@ -25,7 +25,7 @@ export function Field({
     'aria-describedby': errorId,
   } : {};
   const PasswordIcon = visible ? EyeOff : Eye;
-  const muted = themed ? theme.colors.textMuted : colors.inkSecondary;
+  const muted = colors.inkSecondary;
 
   return (
     <View style={formStyles.field}>
@@ -43,10 +43,11 @@ export function Field({
             error && formStyles.inputError, focused && formStyles.inputFocused,
             themed && [theme.type.body, {
               color: theme.colors.text,
-              backgroundColor: props.editable === false ? theme.colors.surfaceMuted : theme.colors.surface,
+              backgroundColor: props.editable === false ? theme.colors.divider : theme.colors.surfaceMuted,
               borderColor: focused ? theme.colors.focus : error ? theme.colors.danger : theme.colors.border,
             }],
           ]}
+          selectionColor={props.selectionColor ?? colors.selection}
           placeholderTextColor={props.placeholderTextColor ?? muted}
         />
         {secureTextEntry && (
@@ -102,7 +103,7 @@ export const formStyles = StyleSheet.create({
   input: {
     minHeight: layout.controlHeight, borderWidth: 1, borderColor: colors.controlBorder,
     borderRadius: layout.controlRadius, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs,
-    backgroundColor: colors.bgSurface, color: colors.inkPrimary, fontFamily: typography.body, fontSize: 16,
+    backgroundColor: colors.bgSubtle, color: colors.inkPrimary, fontFamily: typography.body, fontSize: 16,
   },
   inputError: { borderColor: colors.danger },
   inputFocused: { borderColor: colors.action },
@@ -110,14 +111,14 @@ export const formStyles = StyleSheet.create({
   passwordToggle: { position: 'absolute', right: 2, top: 1, bottom: 1, alignItems: 'center', justifyContent: 'center' },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   option: {
-    justifyContent: 'center', borderWidth: layout.hairline, borderColor: colors.bgSubtle,
+    justifyContent: 'center', borderWidth: layout.hairline, borderColor: colors.controlBorder,
     borderRadius: layout.pillRadius, backgroundColor: colors.pillInactiveBg, paddingHorizontal: spacing.sm,
   },
-  optionSelected: { backgroundColor: colors.pillActiveBg, borderColor: colors.pillActiveBg },
+  optionSelected: { backgroundColor: colors.pillActiveBg, borderColor: colors.selection },
   optionText: { color: colors.inkPrimary },
-  selectedText: { color: colors.bgSurface, fontFamily: typography.heading },
+  selectedText: { color: colors.onAction, fontFamily: typography.heading },
   error: { color: colors.danger },
-  link: { color: colors.action, fontFamily: typography.heading, lineHeight: 24 },
+  link: { color: colors.inkPrimary, textDecorationLine: 'underline', textDecorationColor: colors.action, fontFamily: typography.heading, lineHeight: 24 },
   authLinkTarget: { alignItems: 'center', justifyContent: 'center' },
   authLinkText: { textAlign: 'center' },
   linkTarget: { minHeight: layout.minHitTarget, justifyContent: 'center', alignSelf: 'flex-start' },

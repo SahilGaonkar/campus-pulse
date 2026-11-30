@@ -120,6 +120,8 @@ export default function SubjectHub() {
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
 
   // Assignment submission status filter ('all' | 'submitted' | 'unsubmitted')
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState('');
+  const [auditFilter, setAuditFilter] = useState<'all' | 'unsubmitted' | 'edited' | 'deleted'>('all');
   const [assignmentSubmissionFilter, setAssignmentSubmissionFilter] = useState<'all' | 'submitted' | 'unsubmitted'>('all');
 
   // Grading & Private Feedback state for Faculty (Separated)
@@ -250,6 +252,10 @@ export default function SubjectHub() {
     : [];
 
   const assignmentPosts = data?.posts.filter((p) => p.post_type === 'assignment') ?? [];
+  const selectedAssignment = assignmentPosts.find((post) => post.id === selectedAssignmentId) ?? assignmentPosts[0];
+  const visibleModerationLogs = (data?.moderationLogs ?? []).filter((log) =>
+    auditFilter === 'all' || log.action_type.endsWith('_' + auditFilter),
+  );
   const syllabusPosts = data?.posts.filter((p) => p.post_type === 'syllabus') ?? [];
   const examPosts = data?.posts.filter((p) => p.post_type === 'exam') ?? [];
 
@@ -860,7 +866,7 @@ export default function SubjectHub() {
             {/* In-place Post Content Editor for Faculty */}
             {isEditingThisPost ? (
               <View style={styles.editBox}>
-                <Text style={[formStyles.label, { color: colors.brandPrimary }]}>Edit {post.post_type.toUpperCase()} Details</Text>
+                <Text style={[formStyles.label, { color: colors.inkPrimary }]}>Edit {post.post_type.toUpperCase()} Details</Text>
                 <Field label="Title *" value={editPostTitle} onChangeText={setEditPostTitle} maxLength={200} editable={!busy} />
                 <Field label="Details / Body *" value={editPostBody} onChangeText={setEditPostBody} multiline maxLength={20000} editable={!busy} />
                 <Field label="Room / Location (optional)" value={editPostLocation} onChangeText={setEditPostLocation} maxLength={160} editable={!busy} />
@@ -906,6 +912,7 @@ export default function SubjectHub() {
             <BouncyPressable
               disabled={busy || deadlinePassed}
               onPress={() => void handleUploadSubmission(post)}
+              {...{ dataSet: { themeButton: 'primary' } }}
               style={[styles.uploadBtn, (busy || deadlinePassed) && styles.uploadBtnDisabled]}
             >
               <Upload size={16} color={deadlinePassed ? colors.inkSecondary : colors.bgSurface} />
@@ -954,7 +961,7 @@ export default function SubjectHub() {
                     {/* Student Grade Display & Private Faculty Feedback */}
                     <View style={{ marginTop: 4, gap: 4 }}>
                       {isGraded ? (
-                        <View style={[styles.editBox, { backgroundColor: colors.bgSurface, borderWidth: 1, borderColor: colors.pastelMint }]}>
+                        <View style={[styles.editBox, { backgroundColor: colors.bgSurface, borderWidth: 1, borderColor: colors.controlBorder }]}>
                           <View style={cardStyles.line}>
                             <Text style={[cardStyles.pill, { backgroundColor: colors.pastelMint, color: colors.inkPrimary, fontWeight: '700' }]}>
                               Marks Achieved: {sub.marks_awarded} / {post.max_marks || 100}
@@ -1134,7 +1141,7 @@ export default function SubjectHub() {
                       </Options>
 
                       {assignmentAudienceMode === 'custom' ? (
-                        <View style={{ backgroundColor: colors.bgSurface, borderWidth: 1, borderColor: '#D1D5DB', borderRadius: layout.controlRadius, padding: spacing.sm, gap: spacing.xs }}>
+                        <View style={{ backgroundColor: colors.bgSurface, borderWidth: 1, borderColor: colors.controlBorder, borderRadius: layout.controlRadius, padding: spacing.sm, gap: spacing.xs }}>
                           <Text style={[formStyles.label, { fontSize: 13 }]}>Select Students for this Assignment:</Text>
                           {data.enrollments.length === 0 ? (
                             <Text style={[formStyles.body, { fontStyle: 'italic', color: colors.inkSecondary }]}>No students enrolled yet.</Text>
@@ -1165,7 +1172,7 @@ export default function SubjectHub() {
                                   <Text style={[formStyles.body, { fontWeight: isSelected ? '700' : '400', color: colors.inkPrimary }]}>
                                     {studentName}
                                   </Text>
-                                  <Text style={[cardStyles.pill, isSelected ? { backgroundColor: colors.brandPrimary, color: colors.bgSurface } : { backgroundColor: colors.bgSubtle, color: colors.inkSecondary }]}>
+                                  <Text style={[cardStyles.pill, isSelected ? { backgroundColor: colors.pillActiveBg, color: colors.onAction } : { backgroundColor: colors.bgSubtle, color: colors.inkSecondary }]}>
                                     {isSelected ? '✓ Assigned' : '+ Add'}
                                   </Text>
                                 </BouncyPressable>
@@ -1382,17 +1389,34 @@ export default function SubjectHub() {
           <View style={{ gap: spacing.sm }}>
             <View style={formStyles.panel}>
               <Text style={formStyles.subheading}>Student Assignment Submissions</Text>
-              <Text style={formStyles.body}>
-                Total Submissions: {data.submissions.length} across {assignmentPosts.length} assignments.
-              </Text>
+              {selectedAssignment ? (
+                <Options label="Select an assignment">
+                  {assignmentPosts.map((assignment) => (
+                    <Option
+                      key={assignment.id}
+                      label={assignment.title}
+                      selected={selectedAssignment.id === assignment.id}
+                      onPress={() => setSelectedAssignmentId(assignment.id)}
+                    />
+                  ))}
+                </Options>
+              ) : null}
             </View>
 
             {assignmentPosts.length === 0 ? (
               <FormMessage message="No assignment posts found in this classroom." />
             ) : null}
 
-            {assignmentPosts.map((assign) => {
-              const subsForAssign = data.submissions.filter((s) => s.post_id === assign.id);
+            {(selectedAssignment ? [selectedAssignment] : []).map((assign) => {
+              const subsForAssign = data.submissions
+                .filter((submission) => submission.post_id === assign.id)
+                .sort((first, second) => {
+                  const firstRoll = personProfilesMap.get(first.student_id)?.roll_number ?? '';
+                  const secondRoll = personProfilesMap.get(second.student_id)?.roll_number ?? '';
+                  return Number(!firstRoll) - Number(!secondRoll)
+                    || firstRoll.localeCompare(secondRoll, undefined, { numeric: true })
+                    || (peopleMap.get(first.student_id) ?? '').localeCompare(peopleMap.get(second.student_id) ?? '');
+                });
               const deadlinePassed = Boolean(assign.deadline_at && Date.now() > new Date(assign.deadline_at).getTime());
 
               return (
@@ -1422,6 +1446,7 @@ export default function SubjectHub() {
                         const isLate = Boolean(
                           assign.deadline_at && new Date(sub.submitted_at).getTime() > new Date(assign.deadline_at).getTime(),
                         );
+                        const rollNumber = personProfilesMap.get(sub.student_id)?.roll_number;
                         const isGradingThis = gradingSubmissionId === sub.id;
                         const isCommentingThis = commentingSubmissionId === sub.id;
                         const hasScore = sub.marks_awarded !== null && sub.marks_awarded !== undefined;
@@ -1431,7 +1456,7 @@ export default function SubjectHub() {
                             <View style={styles.submissionRow}>
                               <View style={{ flex: 1 }}>
                                 <View style={cardStyles.line}>
-                                  <Text style={formStyles.label}>{peopleMap.get(sub.student_id) ?? 'Student'}</Text>
+                                  <Text style={formStyles.label}>{rollNumber ? 'Roll ' + rollNumber + ' \u00b7 ' : ''}{peopleMap.get(sub.student_id) ?? 'Student'}</Text>
                                   {isLate ? (
                                     <Text style={[cardStyles.pill, { color: statusColors.expired.text, backgroundColor: statusColors.expired.background }]}>
                                       Late
@@ -1490,7 +1515,7 @@ export default function SubjectHub() {
 
                             {/* Separated Private Comment Editor (Anytime: before, during, or after grading) */}
                             {isCommentingThis ? (
-                              <View style={{ gap: spacing.xs, marginTop: spacing.xs, paddingTop: spacing.xs, borderTopWidth: 1, borderColor: colors.bgSubtle }}>
+                              <View style={{ gap: spacing.xs, marginTop: spacing.xs, paddingTop: spacing.xs, borderTopWidth: 1, borderColor: colors.controlBorder }}>
                                 <Text style={[formStyles.label, { color: colors.inkPrimary }]}>
                                   Private Message to Student (Visible ONLY to {peopleMap.get(sub.student_id) ?? 'this student'})
                                 </Text>
@@ -1523,8 +1548,8 @@ export default function SubjectHub() {
 
                             {/* Separated Faculty Grading Form */}
                             {isGradingThis ? (
-                              <View style={{ gap: spacing.xs, marginTop: spacing.xs, paddingTop: spacing.xs, borderTopWidth: 1, borderColor: colors.bgSubtle }}>
-                                <Text style={[formStyles.label, { color: colors.brandPrimary }]}>
+                              <View style={{ gap: spacing.xs, marginTop: spacing.xs, paddingTop: spacing.xs, borderTopWidth: 1, borderColor: colors.controlBorder }}>
+                                <Text style={[formStyles.label, { color: colors.inkPrimary }]}>
                                   Grade Assignment (Max: {assign.max_marks || 100} Marks)
                                 </Text>
                                 <Field
@@ -1788,7 +1813,7 @@ export default function SubjectHub() {
                               {sub ? (
                                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                                   {sub.marks_awarded !== null && sub.marks_awarded !== undefined ? (
-                                    <Text style={[cardStyles.pill, { color: colors.brandPrimary, backgroundColor: colors.brandPrimary + '15', fontWeight: '700' }]}>
+                                    <Text style={[cardStyles.pill, { color: colors.inkPrimary, backgroundColor: colors.bgSubtle, fontWeight: '700' }]}>
                                       {sub.marks_awarded} / {assign.max_marks || 100}
                                     </Text>
                                   ) : (
@@ -1872,8 +1897,8 @@ export default function SubjectHub() {
                         {/* Grading & Private Feedback Display */}
                         <View style={{ marginTop: 4, gap: 4 }}>
                           {mySub.marks_awarded !== null && mySub.marks_awarded !== undefined ? (
-                            <View style={{ backgroundColor: colors.brandPrimary + '10', borderWidth: 1, borderColor: colors.brandPrimary + '30', borderRadius: 8, padding: spacing.sm }}>
-                              <Text style={[formStyles.label, { fontSize: 13, color: colors.brandPrimary }]}>
+                            <View style={{ backgroundColor: colors.bgSubtle, borderWidth: 1, borderColor: colors.controlBorder, borderRadius: 8, padding: spacing.sm }}>
+                              <Text style={[formStyles.label, { fontSize: 13, color: colors.inkPrimary }]}>
                                 Score: {mySub.marks_awarded} / {assign.max_marks || 100}
                               </Text>
                             </View>
@@ -1904,15 +1929,18 @@ export default function SubjectHub() {
         {/* Tab 8: Moderation & Activity Log (Faculty only) */}
         {tab === 'audit' && isOwner ? (
           <View style={formStyles.panel}>
-            <Text style={formStyles.subheading}>Discussion Activity & Moderation Log</Text>
-            <Text style={formStyles.body}>
-              Automatic audit log showing when members edit or delete discussion topics and replies.
-            </Text>
-            {data.moderationLogs.length === 0 ? (
-              <FormMessage message="No discussion edits or deletions recorded yet." />
+            <Text style={formStyles.subheading}>Classroom Activity Log</Text>
+            <Options label="Filter activity">
+              <Option label="All activity" selected={auditFilter === 'all'} onPress={() => setAuditFilter('all')} />
+              <Option label="Unsubmitted" selected={auditFilter === 'unsubmitted'} onPress={() => setAuditFilter('unsubmitted')} />
+              <Option label="Edited" selected={auditFilter === 'edited'} onPress={() => setAuditFilter('edited')} />
+              <Option label="Deleted" selected={auditFilter === 'deleted'} onPress={() => setAuditFilter('deleted')} />
+            </Options>
+            {visibleModerationLogs.length === 0 ? (
+              <FormMessage message="No activity recorded for this filter." />
             ) : null}
             <View style={{ gap: spacing.xs, marginTop: spacing.xs }}>
-              {data.moderationLogs.map((log) => {
+              {visibleModerationLogs.map((log) => {
                 const actorName = peopleMap.get(log.actor_id) ?? 'Member';
                 const isDelete = log.action_type.endsWith('_deleted') || log.action_type === 'submission_unsubmitted';
                 const actionLabel =
@@ -2004,9 +2032,9 @@ const styles = StyleSheet.create({
   },
   closedText: { color: statusColors.expired.text, fontFamily: typography.heading, fontSize: 13 },
   editBox: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.bgSurface,
     borderWidth: 1.5,
-    borderColor: '#D1D5DB',
+    borderColor: colors.controlBorder,
     borderRadius: layout.controlRadius,
     padding: spacing.sm,
     gap: spacing.xs,
@@ -2017,13 +2045,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: colors.action,
+    backgroundColor: colors.pillActiveBg,
     borderRadius: layout.controlRadius,
     minHeight: layout.controlHeight,
     paddingHorizontal: spacing.sm,
   },
   uploadBtnDisabled: { backgroundColor: colors.bgSubtle },
-  uploadBtnText: { color: colors.bgSurface, fontFamily: typography.heading, fontSize: 14 },
+  uploadBtnText: { color: colors.onAction, fontFamily: typography.heading, fontSize: 14 },
   attachmentPillBtn: {
     flexDirection: 'row',
     alignItems: 'center',

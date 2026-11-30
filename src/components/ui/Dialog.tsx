@@ -32,7 +32,7 @@ export function Dialog({ title, children, visible = true, busy = false, onClose,
           { backgroundColor: colors.surface, borderTopLeftRadius: radius.overlay, borderTopRightRadius: radius.overlay },
           !sheet && { borderRadius: radius.overlay },
         ]}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md }}>
+          <ScrollView indicatorStyle="black" keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md }}>
             <Text nativeID={titleId} accessibilityRole="header" style={[type.title, { color: colors.text }]}>{title}</Text>
             {children}
             <Button label="Close" variant="secondary" appearance={appearance} disabled={busy} onPress={close} />

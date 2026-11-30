@@ -40,10 +40,12 @@ export function Tabs<T extends string>({ label, tabs, value, onChange, appearanc
         return (
           <BouncyPressable key={tab.value} {...webTabProps} accessibilityRole="tab" accessibilityLabel={tab.label}
             accessibilityState={{ selected: active }} tabIndex={active ? 0 : -1} disabled={tab.disabled}
-            onPress={() => onChange(tab.value)} hoverStyle={interaction} pressedStyle={interaction}
+            onPress={() => onChange(tab.value)} hoverStyle={active ? { backgroundColor: colors.actionPressed } : interaction}
+            pressedStyle={active ? { backgroundColor: colors.actionPressed } : interaction}
             style={{ justifyContent: 'center', paddingHorizontal: space.sm, borderBottomWidth: 3,
-              borderBottomColor: active ? colors.action : 'transparent', opacity: tab.disabled ? 0.55 : 1 }}>
-            <Text style={[active ? type.label : type.body, { color: colors.text }]}>{tab.label}</Text>
+              backgroundColor: active ? colors.action : 'transparent',
+              borderBottomColor: active ? colors.highlight : 'transparent', opacity: tab.disabled ? 0.55 : 1 }}>
+            <Text style={[active ? type.label : type.body, { color: active ? colors.onAction : colors.text }]}>{tab.label}</Text>
           </BouncyPressable>
         );
       })}

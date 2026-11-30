@@ -3,8 +3,8 @@
     "name": "CampusPulse",
     "slug": "campus-pulse",
     "scheme": "campuspulse",
-    "userInterfaceStyle": "automatic",
-    "backgroundColor": "#F5F6F8",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#EDF6F5",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -12,11 +12,12 @@
       "package": "com.campuspulse.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/logo.png",
-        "backgroundColor": "#F5F6F8"
+        "backgroundColor": "#CBD8DC"
       }
     },
     "web": {
       "bundler": "metro",
+      "favicon": "./assets/icon.png",
       "output": "single"
     },
     "plugins": [
@@ -24,7 +25,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F5F6F8",
+          "backgroundColor": "#EDF6F5",
           "image": "./assets/splash-icon.png",
           "imageWidth": 96,
           "resizeMode": "contain"

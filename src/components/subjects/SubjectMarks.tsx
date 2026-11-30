@@ -461,7 +461,7 @@ export function SubjectMarks({ subject, canManage, studentId, roster }: {
             return <View key={slot.id} style={formStyles.panel}>
               <Text style={formStyles.subheading}>{slot.label} · {slot.score / 100} / {slot.slot_max_marks}</Text>
               {valid && <Text style={[formStyles.body, { alignSelf: 'flex-start', borderRadius: 999, padding: spacing.xs,
-                backgroundColor: colors.bgSurface, color: counted ? colors.brandPrimary : colors.inkSecondary }]}>
+                backgroundColor: colors.bgSurface, color: counted ? colors.success : colors.inkSecondary }]}>
                 {counted ? (grade.provisional ? 'Currently counts' : 'Counted') : slot.complete ? 'Dropped' : 'Incomplete'}
               </Text>}
               {slot.parts.map((part) => <Text key={part.id} style={formStyles.body}>

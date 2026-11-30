@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { FileText } from 'lucide-react-native';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useBreakpoint } from '../../components/layout/useBreakpoint';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -121,18 +122,18 @@ export default function Feed() {
   const feed = (
     <>
       {toast && <Animated.View entering={FadeIn.duration(160)} style={formStyles.panel}><FormMessage message={toast} /></Animated.View>}
-      <Field label="Search notices" placeholder="Title, notice text or room" value={input} onChangeText={setInput} maxLength={160} />
-      <Options label="Feed audience">
-        <Option label="My Course Only" selected={personal} onPress={() => setPersonal(true)} />
-        <Option label="All Campus" selected={!personal} onPress={() => setPersonal(false)} />
-      </Options>
-      {(!loading || data) && <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <View style={{ flexDirection: 'row', gap: 8 }}>
+      <View style={formStyles.panel}>
+        <Field label="Search notices" placeholder="Title, notice text or room" value={input} onChangeText={setInput} maxLength={160} />
+        <Options label="Feed audience">
+          <Option label="My Course Only" selected={personal} onPress={() => setPersonal(true)} />
+          <Option label="All Campus" selected={!personal} onPress={() => setPersonal(false)} />
+        </Options>
+        {(!loading || data) && <Options label="Category">
           <Option label="All" selected={!category} onPress={() => setCategory('')} />
           {data?.categories.map(({ id, name }) =>
             <Option key={id} label={name} selected={category === id} onPress={() => setCategory(id)} />)}
-        </View>
-      </ScrollView>}
+        </Options>}
+      </View>
       <ConflictAlertBanner conflicts={detectConflicts(audience, [], [], data?.courses ?? [])} />
       {(error || message) && <FormMessage message={message || error} error />}
       {loading && !data && <FeedSkeleton />}
@@ -144,7 +145,7 @@ export default function Feed() {
         return (
           <View key={group} style={{ gap: spacing.sm, marginTop: spacing.xs }}>
             <View style={styles.dateHeaderRow}>
-              <Text style={styles.dateHeaderText}>{group}</Text>
+              <Text accessibilityRole="header" style={styles.dateHeaderText}>{group}</Text>
               <View style={styles.dateHeaderLine} />
             </View>
             {noticesInGroup.map((notice, index) => (
@@ -152,6 +153,7 @@ export default function Feed() {
                 key={notice.id}
                 notice={notice}
                 featured={group === 'Today' && index === 0}
+                style={styles.noticeCard}
                 onOpen={split ? () => setSelectedId(notice.id) : undefined}
                 selected={split && selectedId === notice.id}
                 category={data?.categories.find(({ id }) => id === notice.category_id)?.name}
@@ -181,17 +183,23 @@ export default function Feed() {
     <CampusScreen title="Campus feed" showBrand split={split}
       headerAccessory={<View accessibilityLiveRegion="polite"
         accessibilityLabel={subscribed ? 'Live updates connected' : 'Live updates reconnecting'} style={styles.live}>
-        <View style={[styles.dot, { backgroundColor: subscribed ? '#10B981' : '#64748B' }]} />
+        <View style={[styles.dot, { backgroundColor: subscribed ? colors.success : colors.inkSecondary }]} />
         <Text style={cardStyles.meta}>Live</Text>
       </View>}>
       {split ? (
         <View style={styles.columns}>
-          <ScrollView style={styles.feed} contentContainerStyle={styles.columnContent} keyboardShouldPersistTaps="handled">
+          <ScrollView indicatorStyle="black" style={styles.feed} contentContainerStyle={styles.columnContent} keyboardShouldPersistTaps="handled">
             {feed}
           </ScrollView>
-          <ScrollView key={selectedId ?? 'empty'} style={styles.inspector} contentContainerStyle={styles.columnContent}>
+          <ScrollView indicatorStyle="black" key={selectedId ?? 'empty'} style={styles.inspector} contentContainerStyle={styles.columnContent}>
             {selectedId ? <AnnouncementDetail noticeId={selectedId} /> : (
-              <FormMessage message="Select a notice to view its details and version history." />
+              <View style={[formStyles.panel, styles.inspectorEmpty]}>
+                <View style={cardStyles.categoryBadge}>
+                  <FileText size={20} color={colors.inkPrimary} strokeWidth={layout.iconStrokeWidth} />
+                </View>
+                <Text accessibilityRole="header" style={formStyles.subheading}>Notice details</Text>
+                <FormMessage style={styles.centeredText} message="Select a notice to view its details and version history." />
+              </View>
             )}
           </ScrollView>
         </View>
@@ -204,10 +212,12 @@ const styles = StyleSheet.create({
   live: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: layout.pillRadius,
     paddingHorizontal: 10, paddingVertical: 2, backgroundColor: colors.bgSubtle },
   dot: { width: 7, height: 7, borderRadius: 4 },
-  columns: { flex: 1, minHeight: 0, flexDirection: 'row', gap: spacing.sm },
+  columns: { flex: 1, minHeight: 0, flexDirection: 'row', gap: spacing.md },
   feed: { flex: 3, minWidth: 0 },
-  inspector: { flex: 2, minWidth: 0, borderLeftWidth: layout.hairline, borderLeftColor: colors.bgSubtle,
-    paddingLeft: spacing.sm },
+  inspector: { flex: 2, minWidth: 0 },
+  inspectorEmpty: { alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.xs },
+  centeredText: { textAlign: 'center' },
+  noticeCard: { gap: spacing.xs, borderColor: colors.controlBorder },
   columnContent: { gap: spacing.sm, paddingBottom: spacing.sm },
   dateHeaderRow: {
     flexDirection: 'row',
@@ -223,6 +233,6 @@ const styles = StyleSheet.create({
   dateHeaderLine: {
     flex: 1,
     height: 1,
-    backgroundColor: colors.bgSubtle,
+    backgroundColor: colors.controlBorder,
   },
 });

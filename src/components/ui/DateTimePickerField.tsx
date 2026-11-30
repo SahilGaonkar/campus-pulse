@@ -108,6 +108,8 @@ export function DatePickerField({
         <DateTimePicker
           value={parseDateValue(value)}
           mode="date"
+          themeVariant="light"
+          textColor={colors.inkPrimary}
           display={Platform.OS === 'ios' ? 'spinner' : 'default'}
           onChange={(_event, selected) => {
             if (Platform.OS !== 'ios') setOpen(false);
@@ -238,6 +240,8 @@ export function TimePickerField({
           mode="time"
           is24Hour={false}
           locale={Platform.OS === 'ios' ? 'en_US' : undefined}
+          themeVariant="light"
+          textColor={colors.inkPrimary}
           display={Platform.OS === 'ios' ? 'spinner' : 'default'}
           onChange={(_event, selected) => {
             if (Platform.OS !== 'ios') setOpen(false);

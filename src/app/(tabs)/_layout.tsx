@@ -68,7 +68,7 @@ export default function TabsLayout() {
               const focused = route.key === selected.key;
               const active = focused || (publishingUnderAdmin && selected.name === 'publish' && route.name === 'admin');
               const label = options.title ?? route.name;
-              const color = active ? palettes.light.action : palettes.light.textMuted;
+              const color = active ? palettes.light.onAction : palettes.light.focus;
               const icon = renderIcon({ focused: active, color, size: 20 });
               if (!isValidElement(icon)) return null;
 
@@ -110,9 +110,9 @@ export default function TabsLayout() {
           tabBarPosition: desktop ? 'left' : 'bottom',
           tabBarVariant: desktop ? 'material' : 'uikit',
           tabBarLabelPosition: 'beside-icon',
-          tabBarActiveTintColor: palettes.dark.text,
-          tabBarInactiveTintColor: palettes.dark.textMuted,
-          tabBarActiveBackgroundColor: palettes.dark.surfaceMuted,
+          tabBarActiveTintColor: palettes.dark.onAction,
+          tabBarInactiveTintColor: palettes.dark.text,
+          tabBarActiveBackgroundColor: palettes.dark.action,
           tabBarLabelStyle: styles.desktopLabel,
           tabBarHideOnKeyboard: true,
           tabBarAccessibilityLabel: tab?.label,
@@ -152,7 +152,7 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   desktopLabel: { fontFamily: typography.heading, fontSize: 14 },
   rail: { width: layout.sidebarWidth, minWidth: layout.sidebarWidth, maxWidth: layout.sidebarWidth,
-    paddingHorizontal: space.md, backgroundColor: palettes.dark.background, borderColor: palettes.dark.divider },
+    paddingHorizontal: space.md, backgroundColor: palettes.dark.surface, borderColor: palettes.dark.divider },
   railBrand: { position: 'absolute', left: space.md, right: space.md, flexDirection: 'row', alignItems: 'center', gap: space.xs,
     paddingBottom: space.sm, borderBottomWidth: layout.hairline, borderBottomColor: palettes.dark.divider },
   railMark: { width: 36, height: 36 },
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
   slot: { minWidth: 60, minHeight: layout.minHitTarget, paddingHorizontal: space.xs, paddingVertical: space.xxs,
     gap: space.xxs, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
   pressedSlot: { backgroundColor: palettes.light.surfaceMuted },
-  activeSlot: { backgroundColor: palettes.light.accent.rose.background },
-  label: { fontFamily: typography.medium, fontSize: 12, color: palettes.light.textMuted },
-  activeLabel: { color: palettes.light.accent.rose.text, fontFamily: typography.heading },
+  activeSlot: { backgroundColor: palettes.light.action },
+  label: { fontFamily: typography.medium, fontSize: 12, color: palettes.light.text },
+  activeLabel: { color: palettes.light.onAction, fontFamily: typography.heading },
 });

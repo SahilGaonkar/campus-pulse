@@ -404,7 +404,7 @@ export default function TimetableScreen() {
               ← Calendar
             </Link>
             {isStaffOrAdmin && (
-              <Link href="/classrooms" style={[formStyles.link, { color: '#7C3AED' }]}>
+              <Link href="/classrooms" style={[formStyles.link, { color: colors.inkPrimary }]}>
                 Manage Classrooms →
               </Link>
             )}
@@ -502,7 +502,7 @@ export default function TimetableScreen() {
       {showEditor && loading && <SkeletonCards />}
       {showEditor && canManageTimetable && data ? (
         <View style={[formStyles.panel, { gap: spacing.xs, borderWidth: 1, borderColor: colors.brandPrimary }]}>
-          <Text style={[formStyles.subheading, { color: colors.brandPrimary }]}>
+          <Text style={[formStyles.subheading, { color: colors.inkPrimary }]}>
             {editingId ? 'Edit Timetable Slot' : 'Input New Timetable Slot'}
           </Text>
 
@@ -721,8 +721,8 @@ export default function TimetableScreen() {
       <>
       {/* Student Warning when Timetable is Not Uploaded */}
       {isStudent && studentCourseEntriesTotal === 0 && !loading ? (
-        <View style={[formStyles.panel, { backgroundColor: '#FFF5E6', borderColor: '#FFE4B5', borderWidth: 1, gap: 6 }]}>
-          <Text style={[formStyles.subheading, { color: '#B45309' }]}>
+        <View style={[formStyles.panel, { backgroundColor: colors.bgSurface, borderColor: colors.controlBorder, borderWidth: 1, gap: 6 }]}>
+          <Text style={[formStyles.subheading, { color: colors.warning }]}>
             Timetable Has Not Been Uploaded Yet
           </Text>
           <Text style={[formStyles.body, { color: colors.inkPrimary }]}>
@@ -760,8 +760,8 @@ export default function TimetableScreen() {
               key={entry.id}
               style={[
                 formStyles.panel,
-                isBreak && { backgroundColor: '#FFFBEB', borderColor: '#FDE68A', borderWidth: 1 },
-                isEmpty && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0', borderWidth: 1 },
+                isBreak && { backgroundColor: colors.bgSurface, borderColor: colors.controlBorder, borderWidth: 1 },
+                isEmpty && { backgroundColor: colors.bgSubtle, borderColor: colors.controlBorder, borderWidth: 1 },
               ]}
             >
               <View style={[cardStyles.line, { justifyContent: 'space-between' }]}>
@@ -769,8 +769,8 @@ export default function TimetableScreen() {
                   <Text
                     style={[
                       styles.periodPill,
-                      isBreak && { backgroundColor: '#FEF3C7', color: '#D97706' },
-                      isEmpty && { backgroundColor: '#E2E8F0', color: '#475569' },
+                      isBreak && { backgroundColor: colors.bgSubtle, color: colors.inkSecondary },
+                      isEmpty && { backgroundColor: colors.controlBorder, color: colors.inkPrimary },
                     ]}
                   >
                     {entry.period_label}{entry.lecture_type === 'lab' ? ' · Lab' : entry.lecture_type === 'theory' ? ' · Theory' : ''}
@@ -838,7 +838,7 @@ const styles = StyleSheet.create({
   periodPill: {
     fontFamily: typography.heading,
     fontSize: 12,
-    color: colors.brandPrimary,
+    color: colors.inkPrimary,
     backgroundColor: colors.pastelPeriwinkle,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -847,8 +847,8 @@ const styles = StyleSheet.create({
   classroomBadge: {
     fontFamily: typography.heading,
     fontSize: 12,
-    color: '#065F46',
-    backgroundColor: '#D1FAE5',
+    color: colors.inkSecondary,
+    backgroundColor: colors.bgSubtle,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: layout.pillRadius,

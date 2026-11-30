@@ -3,7 +3,6 @@ import { Copy, Plus } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { styles as cardStyles } from '../../components/announcements/AnnouncementCard';
 import { ClassroomCredits, ClassroomModal, defaultCredits, parseCredits, type CreditDraft } from '../../components/subjects/ClassroomCredits';
 import { BouncyPressable } from '../../components/ui/BouncyPressable';
 import { CampusScreen } from '../../components/ui/CampusScreen';
@@ -285,13 +284,15 @@ export default function Subjects() {
         const isOwner = profile?.id === subject.faculty_id || profile?.role === 'admin';
         return (
           <ClassCard key={subject.id} title={subject.title} teacher={facultyName} appearance="light"
-            subtitle={`${subject.code} · ${courseName} · ${yearLabel(subject.year)} · Sem ${subject.semester}`}
-            accent={classAccents[(subject.id.charCodeAt(subject.id.length - 1) || 0) % classAccents.length]}
+            subtitle={courseName}
+            code={subject.code}
+            term={yearLabel(subject.year) + ' / Semester ' + subject.semester}
+            accent={classAccents[Math.max(0, (data?.courses ?? []).findIndex((course) => course.id === subject.course_id)) % classAccents.length]}
             href={{ pathname: '/subject/[id]', params: { id: subject.id } }}
             footer={isOwner ? (
               <View style={styles.codeBox}>
                 <View>
-                  <Text style={cardStyles.meta}>CLASSROOM JOIN CODE</Text>
+                  <Text style={styles.codeLabel}>Classroom join code</Text>
                   <Text style={styles.codeText}>{subject.join_code}</Text>
                 </View>
                 <BouncyPressable onPress={() => void handleCopyCode(subject.join_code)} style={styles.copyBtn}>
@@ -320,6 +321,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
   },
-  codeText: { fontFamily: typography.metadata, fontSize: 20, color: colors.inkPrimary, letterSpacing: 2 },
+  codeLabel: { fontFamily: typography.medium, fontSize: 13, color: colors.inkSecondary },
+  codeText: { fontFamily: typography.semibold, fontSize: 20, color: colors.inkPrimary, letterSpacing: 2 },
   copyBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6 },
 });

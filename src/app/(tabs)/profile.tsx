@@ -152,7 +152,9 @@ function ProfileContent({ profile, refreshProfile }: { profile: CampusProfile; r
                 accessibilityLabel={name + ' notifications'}
                 disabled={busy}
                 value={preferences[slug] ?? true}
-                trackColor={{ true: colors.action }}
+                trackColor={{ false: colors.controlBorder, true: colors.selection }}
+                thumbColor={colors.inkPrimary}
+                ios_backgroundColor={colors.controlBorder}
                 onValueChange={(enabled) => setPrefDraft({ ...preferences, [slug]: enabled })}
               />
             </View>
@@ -219,7 +221,7 @@ const styles = StyleSheet.create({
   roleBadge: {
     fontFamily: typography.heading,
     fontSize: 11,
-    color: colors.brandPrimary,
+    color: colors.inkPrimary,
     backgroundColor: colors.pastelPeriwinkle,
     paddingHorizontal: 8,
     paddingVertical: 3,
