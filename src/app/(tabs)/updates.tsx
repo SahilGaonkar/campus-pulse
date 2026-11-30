@@ -3,10 +3,7 @@ import { useRouter } from 'expo-router';
 import {
   Bell,
   Calendar,
-  CheckCircle2,
-  Clock,
   Edit3,
-  FileCheck2,
   GraduationCap,
   HelpCircle,
   Megaphone,
@@ -16,7 +13,6 @@ import {
 } from 'lucide-react-native';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { styles as cardStyles } from '../../components/announcements/AnnouncementCard';
 import { BouncyPressable } from '../../components/ui/BouncyPressable';
 import { CampusScreen } from '../../components/ui/CampusScreen';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
@@ -443,24 +439,38 @@ export default function UpdatesScreen() {
 
   const dateGroupOrder: DateGroup[] = ['Today', 'This Week', 'This Month', 'Older'];
 
+  // Type-specific accent colors for visual differentiation
+  const typeAccent: Record<UpdateItem['type'], { strip: string; iconBg: string; iconColor: string }> = {
+    announcement_edit: { strip: '#8B5CF6', iconBg: '#EDE9FE', iconColor: '#7C3AED' },   // Purple
+    post_edit:         { strip: '#3B82F6', iconBg: '#DBEAFE', iconColor: '#2563EB' },   // Blue
+    timetable_edit:    { strip: '#F59E0B', iconBg: '#FEF3C7', iconColor: '#D97706' },   // Amber
+    grade_awarded:     { strip: '#10B981', iconBg: '#D1FAE5', iconColor: '#059669' },   // Green
+    private_comment:   { strip: '#EC4899', iconBg: '#FCE7F3', iconColor: '#DB2777' },   // Pink
+    query_reply:       { strip: '#F97316', iconBg: '#FFEDD5', iconColor: '#EA580C' },   // Orange
+    discussion_reply:  { strip: '#6366F1', iconBg: '#E0E7FF', iconColor: '#4F46E5' },   // Indigo
+    new_discussion:    { strip: '#14B8A6', iconBg: '#CCFBF1', iconColor: '#0D9488' },   // Teal
+  };
+
   function getIcon(type: UpdateItem['type']) {
+    const accent = typeAccent[type];
+    const c = accent?.iconColor ?? colors.brandPrimary;
     switch (type) {
       case 'announcement_edit':
-        return <Megaphone size={18} color={colors.brandPrimary} />;
+        return <Megaphone size={16} color={c} />;
       case 'post_edit':
-        return <Edit3 size={18} color={colors.brandPrimary} />;
+        return <Edit3 size={16} color={c} />;
       case 'timetable_edit':
-        return <Calendar size={18} color={colors.brandPrimary} />;
+        return <Calendar size={16} color={c} />;
       case 'grade_awarded':
-        return <GraduationCap size={18} color={colors.brandPrimary} />;
+        return <GraduationCap size={16} color={c} />;
       case 'private_comment':
-        return <MessageSquare size={18} color={colors.brandPrimary} />;
+        return <MessageSquare size={16} color={c} />;
       case 'query_reply':
-        return <HelpCircle size={18} color={colors.brandPrimary} />;
+        return <HelpCircle size={16} color={c} />;
       case 'discussion_reply':
-        return <MessageCircle size={18} color={colors.brandPrimary} />;
+        return <MessageCircle size={16} color={c} />;
       default:
-        return <Bell size={18} color={colors.brandPrimary} />;
+        return <Bell size={16} color={c} />;
     }
   }
 
@@ -547,92 +557,93 @@ export default function UpdatesScreen() {
           if (items.length === 0) return null;
 
           return (
-            <View key={group} style={{ gap: spacing.sm, marginTop: spacing.xs }}>
+            <View key={group} style={{ gap: 12, marginTop: spacing.sm }}>
               {/* Date Group Heading */}
               <View style={styles.dateHeaderRow}>
                 <Text style={styles.dateHeaderText}>{group}</Text>
                 <View style={styles.dateHeaderLine} />
               </View>
 
-              {items.map((item) => (
-                <BouncyPressable
-                  key={item.id}
-                  onPress={() => {
-                    if (item.targetPath.params) {
-                      router.push({
-                        pathname: item.targetPath.pathname as any,
-                        params: item.targetPath.params,
-                      });
-                    } else {
-                      router.push(item.targetPath.pathname as any);
-                    }
-                  }}
-                  style={[
-                    formStyles.panel,
-                    {
-                      borderWidth: 1.5,
-                      borderColor: '#E2E8F0',
-                      padding: spacing.sm,
-                      gap: 6,
-                    },
-                  ]}
-                >
-                  {/* Top row: Type badge & Timestamp + Deadline Timer */}
-                  <View style={[cardStyles.line, { justifyContent: 'space-between' }]}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <View style={styles.iconCircle}>{getIcon(item.type)}</View>
-                      <Text
-                        style={[
-                          cardStyles.pill,
-                          item.badgeColor
-                            ? { backgroundColor: item.badgeColor.background, color: item.badgeColor.text, fontWeight: '700' }
-                            : null,
-                        ]}
-                      >
-                        {item.badge}
-                      </Text>
-                      <Text style={cardStyles.meta}>
-                        {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {new Date(item.timestamp).toLocaleDateString()}
-                      </Text>
+              {items.map((item) => {
+                const accent = typeAccent[item.type];
+                return (
+                  <BouncyPressable
+                    key={item.id}
+                    onPress={() => {
+                      if (item.targetPath.params) {
+                        router.push({
+                          pathname: item.targetPath.pathname as any,
+                          params: item.targetPath.params,
+                        });
+                      } else {
+                        router.push(item.targetPath.pathname as any);
+                      }
+                    }}
+                    style={styles.updateCard}
+                  >
+                    {/* Colored accent strip on the left */}
+                    <View style={[styles.accentStrip, { backgroundColor: accent.strip }]} />
+
+                    {/* Card content */}
+                    <View style={styles.cardBody}>
+                      {/* Row 1: Icon + Title + Timestamp */}
+                      <View style={styles.cardTopRow}>
+                        <View style={[styles.iconCircle, { backgroundColor: accent.iconBg }]}>
+                          {getIcon(item.type)}
+                        </View>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={styles.cardTitle} numberOfLines={2}>
+                            {item.title}
+                          </Text>
+                          <Text style={styles.cardMeta}>
+                            {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {'  ·  '}
+                            {new Date(item.timestamp).toLocaleDateString()}
+                          </Text>
+                        </View>
+                        {item.deadlineAt ? (
+                          <CountdownTimer deadlineAt={item.deadlineAt} compact />
+                        ) : null}
+                      </View>
+
+                      {/* Row 2: Badge + Subtitle */}
+                      <View style={{ gap: 4 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <View
+                            style={[
+                              styles.badge,
+                              item.badgeColor
+                                ? { backgroundColor: item.badgeColor.background }
+                                : { backgroundColor: accent.iconBg },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.badgeText,
+                                item.badgeColor
+                                  ? { color: item.badgeColor.text }
+                                  : { color: accent.iconColor },
+                              ]}
+                            >
+                              {item.badge}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={styles.cardSubtitle} numberOfLines={2}>
+                          {item.subtitle}
+                        </Text>
+                      </View>
+
+                      {/* Row 3: Details (truncated) */}
+                      {item.details ? (
+                        <Text style={styles.cardDetails} numberOfLines={2}>
+                          {item.details}
+                        </Text>
+                      ) : null}
                     </View>
-
-                    {item.deadlineAt ? (
-                      <CountdownTimer deadlineAt={item.deadlineAt} compact />
-                    ) : null}
-                  </View>
-
-                  {/* Title & Subtitle */}
-                  <Text style={[formStyles.label, { fontSize: 16, color: colors.inkPrimary, marginTop: 2 }]}>
-                    {item.title}
-                  </Text>
-                  <Text style={[cardStyles.meta, { color: colors.inkSecondary }]}>
-                    {item.subtitle}
-                  </Text>
-
-                  {/* Details Box */}
-                  {item.details ? (
-                    <View
-                      style={{
-                        backgroundColor: '#F8FAFC',
-                        borderWidth: 1,
-                        borderColor: '#E2E8F0',
-                        borderRadius: layout.controlRadius,
-                        padding: spacing.xs,
-                        marginTop: 2,
-                      }}
-                    >
-                      <Text style={[formStyles.body, { fontSize: 13, color: colors.inkPrimary }]}>
-                        {item.details}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  {/* Action Hint */}
-                  <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 }}>
-                    <Text style={[formStyles.link, { fontSize: 13 }]}>Tap to open →</Text>
-                  </View>
-                </BouncyPressable>
-              ))}
+                  </BouncyPressable>
+                );
+              })}
             </View>
           );
         })
@@ -663,26 +674,95 @@ const styles = StyleSheet.create({
     color: colors.bgSurface,
     fontFamily: typography.heading,
   },
+  // ─── Update Card ───
+  updateCard: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderRadius: layout.cardRadius,
+    overflow: 'hidden',
+    // Shadow for subtle elevation
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  accentStrip: {
+    width: 5,
+    borderTopLeftRadius: layout.cardRadius,
+    borderBottomLeftRadius: layout.cardRadius,
+  },
+  cardBody: {
+    flex: 1,
+    padding: 14,
+    gap: 10,
+  },
+  cardTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
   iconCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.pastelMint,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 2,
   },
+  cardTitle: {
+    fontFamily: typography.semibold,
+    fontSize: 15,
+    color: colors.inkPrimary,
+    lineHeight: 20,
+  },
+  cardMeta: {
+    fontFamily: typography.body,
+    fontSize: 12,
+    color: colors.inkSecondary,
+  },
+  cardSubtitle: {
+    fontFamily: typography.medium,
+    fontSize: 13,
+    color: colors.inkSecondary,
+    lineHeight: 18,
+  },
+  cardDetails: {
+    fontFamily: typography.body,
+    fontSize: 13,
+    color: colors.inkSecondary,
+    lineHeight: 18,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    overflow: 'hidden',
+  },
+  badge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  badgeText: {
+    fontFamily: typography.heading,
+    fontSize: 10,
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
+  },
+  // ─── Date Group Headers ───
   dateHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     marginTop: spacing.xs,
+    marginBottom: 2,
   },
   dateHeaderText: {
     fontFamily: typography.heading,
-    fontSize: 14,
+    fontSize: 13,
     color: colors.inkSecondary,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.8,
   },
   dateHeaderLine: {
     flex: 1,
