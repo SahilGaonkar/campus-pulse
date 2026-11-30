@@ -75,6 +75,7 @@ export type SubjectPost = {
   event_time: string | null;
   location: string | null;
   deadline_at: string | null;
+  max_marks?: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -118,6 +119,10 @@ export type SubjectSubmission = {
   file_size_bytes: number | null;
   mime_type: string | null;
   notes: string | null;
+  marks_awarded?: number | null;
+  faculty_feedback?: string | null;
+  graded_at?: string | null;
+  graded_by?: string | null;
   submitted_at: string;
 };
 

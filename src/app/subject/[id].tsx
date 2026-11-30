@@ -32,6 +32,7 @@ import type {
   SubjectPost,
   SubjectPostAttachment,
   SubjectPostType,
+  SubjectSubmission,
 } from '../../lib/database.types';
 import { formatFileSize, pickDocuments, readAssetBytes } from '../../lib/fileUpload';
 import { supabase } from '../../lib/supabase';
@@ -94,6 +95,7 @@ export default function SubjectHub() {
   const [postType, setPostType] = useState<SubjectPostType>('announcement');
   const [postTitle, setPostTitle] = useState('');
   const [postBody, setPostBody] = useState('');
+  const [postMaxMarks, setPostMaxMarks] = useState('100');
   const [eventDate, setEventDate] = useState('');
   const [eventTime, setEventTime] = useState('');
   const [location, setLocation] = useState('');
@@ -101,6 +103,11 @@ export default function SubjectHub() {
   const [deadlineTime, setDeadlineTime] = useState('23:59');
   const [pendingAttachments, setPendingAttachments] = useState<DocumentPicker.DocumentPickerAsset[]>([]);
   const [confirmConflict, setConfirmConflict] = useState(false);
+
+  // Grading state for Faculty
+  const [gradingSubmissionId, setGradingSubmissionId] = useState<string | null>(null);
+  const [gradingMarks, setGradingMarks] = useState('');
+  const [gradingFeedback, setGradingFeedback] = useState('');
 
   // Edit/Extend deadline state
   const [editingDeadlinePostId, setEditingDeadlinePostId] = useState<string | null>(null);
@@ -294,6 +301,7 @@ export default function SubjectHub() {
           event_time: eventTime || null,
           location: location.trim() || null,
           deadline_at: deadlineAt,
+          max_marks: postType === 'assignment' && postMaxMarks ? Number(postMaxMarks) : null,
         })
         .select('*')
         .single();
@@ -328,6 +336,7 @@ export default function SubjectHub() {
 
       setPostTitle('');
       setPostBody('');
+      setPostMaxMarks('100');
       setEventDate('');
       setEventTime('');
       setLocation('');
@@ -337,6 +346,41 @@ export default function SubjectHub() {
       setConfirmConflict(false);
       setShowComposer(false);
       setToast('Published to classroom and synced to student calendars!');
+      refresh();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleGradeSubmission(submission: SubjectSubmission, assign: SubjectPost) {
+    if (!isOwner || busy) return;
+    const max = assign.max_marks || 100;
+    const marksNum = Number(gradingMarks.trim());
+    if (isNaN(marksNum) || marksNum < 0 || marksNum > max) {
+      setError(`Please enter valid marks between 0 and ${max}.`);
+      return;
+    }
+
+    setBusy(true);
+    setError('');
+    try {
+      const { error: gradeError } = await supabase
+        .from('subject_submissions')
+        .update({
+          marks_awarded: marksNum,
+          faculty_feedback: gradingFeedback.trim() || null,
+          graded_at: new Date().toISOString(),
+          graded_by: profile?.id ?? null,
+        })
+        .eq('id', submission.id);
+
+      if (gradeError) throw gradeError;
+      setToast('Marks & private comment saved!');
+      setGradingSubmissionId(null);
+      setGradingMarks('');
+      setGradingFeedback('');
       refresh();
     } catch (failure) {
       setError(errorMessage(failure));
@@ -593,8 +637,13 @@ export default function SubjectHub() {
         <Text style={formStyles.subheading}>{post.title}</Text>
         <Text style={formStyles.body}>{post.body}</Text>
 
-        {(post.event_date || post.event_time || post.location || post.deadline_at) ? (
+        {(post.event_date || post.event_time || post.location || post.deadline_at || post.max_marks) ? (
           <View style={cardStyles.line}>
+            {post.max_marks ? (
+              <Text style={[cardStyles.pill, { backgroundColor: colors.pastelMint, color: colors.inkPrimary, fontWeight: '700' }]}>
+                Max Marks: {post.max_marks}
+              </Text>
+            ) : null}
             {post.event_date ? <Text style={cardStyles.pill}>{post.event_date}</Text> : null}
             {post.event_time ? <Text style={cardStyles.pill}>{post.event_time}</Text> : null}
             {post.location ? <Text style={cardStyles.pill}>{post.location}</Text> : null}
@@ -666,34 +715,65 @@ export default function SubjectHub() {
 
         {postSubmissions.length > 0 && !isOwner ? (
           <View style={styles.submissionsBox}>
-            <Text style={formStyles.label}>Your Submissions</Text>
+            <Text style={formStyles.label}>Your Submission</Text>
             {postSubmissions
               .filter((sub) => sub.student_id === profile?.id)
-              .map((sub) => (
-                <View key={sub.id} style={styles.studentSubRow}>
-                  <BouncyPressable
-                    style={{ flex: 1 }}
-                    onPress={() => void Linking.openURL(sub.file_url)}
-                  >
-                    <Text style={formStyles.link} numberOfLines={1}>
-                      {sub.file_name}
-                    </Text>
-                    <Text style={cardStyles.meta}>
-                      Submitted {new Date(sub.submitted_at).toLocaleString()}
-                    </Text>
-                  </BouncyPressable>
-                  <BouncyPressable
-                    disabled={busy}
-                    onPress={() => void handleUnsubmit(sub)}
-                    style={styles.unsubmitBtn}
-                  >
-                    <Trash2 size={14} color={statusColors.expired.text} />
-                    <Text style={[formStyles.link, { color: statusColors.expired.text, fontSize: 13 }]}>
-                      Unsubmit
-                    </Text>
-                  </BouncyPressable>
-                </View>
-              ))}
+              .map((sub) => {
+                const isGraded = sub.marks_awarded !== null && sub.marks_awarded !== undefined;
+                return (
+                  <View key={sub.id} style={{ gap: 6 }}>
+                    <View style={styles.studentSubRow}>
+                      <BouncyPressable
+                        style={{ flex: 1 }}
+                        onPress={() => void Linking.openURL(sub.file_url)}
+                      >
+                        <Text style={formStyles.link} numberOfLines={1}>
+                          {sub.file_name}
+                        </Text>
+                        <Text style={cardStyles.meta}>
+                          Submitted {new Date(sub.submitted_at).toLocaleString()}
+                        </Text>
+                      </BouncyPressable>
+                      {!deadlinePassed ? (
+                        <BouncyPressable
+                          disabled={busy}
+                          onPress={() => void handleUnsubmit(sub)}
+                          style={styles.unsubmitBtn}
+                        >
+                          <Trash2 size={14} color={statusColors.expired.text} />
+                          <Text style={[formStyles.link, { color: statusColors.expired.text, fontSize: 13 }]}>
+                            Unsubmit
+                          </Text>
+                        </BouncyPressable>
+                      ) : null}
+                    </View>
+
+                    {/* Student Grade Display & Private Faculty Feedback */}
+                    {isGraded ? (
+                      <View style={[styles.editBox, { backgroundColor: colors.bgSurface, borderWidth: 1, borderColor: colors.pastelMint, marginTop: 4 }]}>
+                        <View style={cardStyles.line}>
+                          <Text style={[cardStyles.pill, { backgroundColor: colors.pastelMint, color: colors.inkPrimary, fontWeight: '700' }]}>
+                            Marks Achieved: {sub.marks_awarded} / {post.max_marks || 100}
+                          </Text>
+                          {sub.graded_at ? (
+                            <Text style={cardStyles.meta}>Graded {new Date(sub.graded_at).toLocaleDateString()}</Text>
+                          ) : null}
+                        </View>
+                        {sub.faculty_feedback ? (
+                          <View style={{ marginTop: 4, backgroundColor: colors.bgSubtle, padding: 8, borderRadius: layout.controlRadius }}>
+                            <Text style={[formStyles.label, { fontSize: 13, color: colors.inkPrimary }]}>Faculty Feedback (Private to you):</Text>
+                            <Text style={formStyles.body}>{sub.faculty_feedback}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    ) : (
+                      <Text style={[cardStyles.meta, { fontStyle: 'italic', color: colors.inkSecondary, marginTop: 2 }]}>
+                        Grading pending by instructor.
+                      </Text>
+                    )}
+                  </View>
+                );
+              })}
           </View>
         ) : null}
       </View>
@@ -800,6 +880,17 @@ export default function SubjectHub() {
                   <DatePickerField label="Submission Deadline Date (optional)" value={deadlineDate} onChange={setDeadlineDate} />
                   {deadlineDate ? (
                     <TimePickerField label="Deadline Time" value={deadlineTime} onChange={setDeadlineTime} allowClear={false} />
+                  ) : null}
+                  {postType === 'assignment' ? (
+                    <Field
+                      label="Maximum Marks / Total Score *"
+                      placeholder="e.g. 50, 100"
+                      value={postMaxMarks}
+                      onChangeText={setPostMaxMarks}
+                      keyboardType="numeric"
+                      maxLength={6}
+                      editable={!busy}
+                    />
                   ) : null}
 
                   {/* Attachment selector */}
@@ -1045,38 +1136,117 @@ export default function SubjectHub() {
                         const isLate = Boolean(
                           assign.deadline_at && new Date(sub.submitted_at).getTime() > new Date(assign.deadline_at).getTime(),
                         );
+                        const isGradingThis = gradingSubmissionId === sub.id;
+                        const hasScore = sub.marks_awarded !== null && sub.marks_awarded !== undefined;
+
                         return (
-                          <View key={sub.id} style={styles.submissionRow}>
-                            <View style={{ flex: 1 }}>
-                              <View style={cardStyles.line}>
-                                <Text style={formStyles.label}>{peopleMap.get(sub.student_id) ?? 'Student'}</Text>
-                                {isLate ? (
-                                  <Text style={[cardStyles.pill, { color: statusColors.expired.text, backgroundColor: statusColors.expired.background }]}>
-                                    Late
-                                  </Text>
-                                ) : (
-                                  <Text style={[cardStyles.pill, { color: statusColors.current.text, backgroundColor: statusColors.current.background }]}>
-                                    On Time
-                                  </Text>
-                                )}
-                              </View>
-                              <Text style={cardStyles.meta}>
-                                Submitted: {new Date(sub.submitted_at).toLocaleString()}
-                                {sub.file_size_bytes ? ` · ${formatFileSize(sub.file_size_bytes)}` : ''}
-                              </Text>
-                              {sub.notes ? (
-                                <Text style={[formStyles.body, { fontSize: 13, marginTop: 2 }]}>
-                                  Note: {sub.notes}
+                          <View key={sub.id} style={[styles.editBox, { backgroundColor: colors.bgSurface, marginBottom: spacing.xs }]}>
+                            <View style={styles.submissionRow}>
+                              <View style={{ flex: 1 }}>
+                                <View style={cardStyles.line}>
+                                  <Text style={formStyles.label}>{peopleMap.get(sub.student_id) ?? 'Student'}</Text>
+                                  {isLate ? (
+                                    <Text style={[cardStyles.pill, { color: statusColors.expired.text, backgroundColor: statusColors.expired.background }]}>
+                                      Late
+                                    </Text>
+                                  ) : (
+                                    <Text style={[cardStyles.pill, { color: statusColors.current.text, backgroundColor: statusColors.current.background }]}>
+                                      On Time
+                                    </Text>
+                                  )}
+                                  {hasScore ? (
+                                    <Text style={[cardStyles.pill, { backgroundColor: colors.pastelMint, color: colors.inkPrimary, fontWeight: '700' }]}>
+                                      Score: {sub.marks_awarded} / {assign.max_marks || 100} Marks
+                                    </Text>
+                                  ) : (
+                                    <Text style={[cardStyles.pill, { backgroundColor: colors.bgSubtle, color: colors.inkSecondary }]}>
+                                      Ungraded
+                                    </Text>
+                                  )}
+                                </View>
+                                <Text style={cardStyles.meta}>
+                                  Submitted: {new Date(sub.submitted_at).toLocaleString()}
+                                  {sub.file_size_bytes ? ` · ${formatFileSize(sub.file_size_bytes)}` : ''}
                                 </Text>
-                              ) : null}
+                                {sub.notes ? (
+                                  <Text style={[formStyles.body, { fontSize: 13, marginTop: 2 }]}>
+                                    Student Note: {sub.notes}
+                                  </Text>
+                                ) : null}
+                              </View>
+                              <BouncyPressable
+                                onPress={() => void Linking.openURL(sub.file_url)}
+                                style={styles.downloadIconBtn}
+                              >
+                                <FileText size={16} color={colors.brandPrimary} />
+                                <Text style={formStyles.link}>View File</Text>
+                              </BouncyPressable>
                             </View>
-                            <BouncyPressable
-                              onPress={() => void Linking.openURL(sub.file_url)}
-                              style={styles.downloadIconBtn}
-                            >
-                              <FileText size={16} color={colors.brandPrimary} />
-                              <Text style={formStyles.link}>View File</Text>
-                            </BouncyPressable>
+
+                            {/* Private Faculty Feedback Display */}
+                            {sub.faculty_feedback && !isGradingThis ? (
+                              <View style={{ marginTop: 4, backgroundColor: colors.bgSubtle, padding: 8, borderRadius: layout.controlRadius }}>
+                                <Text style={[formStyles.label, { fontSize: 12, color: colors.inkPrimary }]}>Private Comment to Student:</Text>
+                                <Text style={[formStyles.body, { fontSize: 13 }]}>{sub.faculty_feedback}</Text>
+                              </View>
+                            ) : null}
+
+                            {/* Faculty Grading Form */}
+                            {isGradingThis ? (
+                              <View style={{ gap: spacing.xs, marginTop: spacing.xs, paddingTop: spacing.xs, borderTopWidth: 1, borderColor: colors.bgSubtle }}>
+                                <Text style={[formStyles.label, { color: colors.brandPrimary }]}>
+                                  Grade Submission (Max: {assign.max_marks || 100} Marks)
+                                </Text>
+                                <Field
+                                  label={`Marks Achieved (0 - ${assign.max_marks || 100}) *`}
+                                  placeholder={`e.g. ${Math.round((assign.max_marks || 100) * 0.85)}`}
+                                  value={gradingMarks}
+                                  onChangeText={setGradingMarks}
+                                  keyboardType="numeric"
+                                  maxLength={6}
+                                />
+                                <Field
+                                  label="Private Comment / Feedback (Visible ONLY to this respective student)"
+                                  placeholder="e.g. Well researched, code properly modularized..."
+                                  value={gradingFeedback}
+                                  onChangeText={setGradingFeedback}
+                                  multiline
+                                  maxLength={1000}
+                                />
+                                <View style={[cardStyles.line, { gap: spacing.xs }]}>
+                                  <Submit
+                                    label={busy ? 'Saving...' : 'Save Grade & Comment'}
+                                    disabled={busy || !gradingMarks.trim()}
+                                    onPress={() => void handleGradeSubmission(sub, assign)}
+                                  />
+                                  <BouncyPressable
+                                    onPress={() => {
+                                      setGradingSubmissionId(null);
+                                      setGradingMarks('');
+                                      setGradingFeedback('');
+                                    }}
+                                    style={styles.smallActionBtn}
+                                  >
+                                    <Text style={cardStyles.meta}>Cancel</Text>
+                                  </BouncyPressable>
+                                </View>
+                              </View>
+                            ) : (
+                              <View style={[cardStyles.line, { marginTop: 6, justifyContent: 'flex-end' }]}>
+                                <BouncyPressable
+                                  onPress={() => {
+                                    setGradingSubmissionId(sub.id);
+                                    setGradingMarks(sub.marks_awarded !== null && sub.marks_awarded !== undefined ? String(sub.marks_awarded) : '');
+                                    setGradingFeedback(sub.faculty_feedback || '');
+                                  }}
+                                  style={[styles.smallActionBtn, { backgroundColor: colors.pastelLavender, paddingHorizontal: 10, paddingVertical: 4, borderRadius: layout.pillRadius }]}
+                                >
+                                  <Text style={[formStyles.link, { fontSize: 13 }]}>
+                                    {hasScore ? 'Edit Grade / Comment' : '+ Grade & Add Comment'}
+                                  </Text>
+                                </BouncyPressable>
+                              </View>
+                            )}
                           </View>
                         );
                       })}
@@ -1243,6 +1413,15 @@ export default function SubjectHub() {
                               </View>
                               {sub ? (
                                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                  {sub.marks_awarded !== null && sub.marks_awarded !== undefined ? (
+                                    <Text style={[cardStyles.pill, { color: colors.brandPrimary, backgroundColor: colors.brandPrimary + '15', fontWeight: '700' }]}>
+                                      {sub.marks_awarded} / {assign.max_marks || 100}
+                                    </Text>
+                                  ) : (
+                                    <Text style={[cardStyles.pill, { color: colors.inkSecondary, backgroundColor: colors.bgSubtle }]}>
+                                      Ungraded
+                                    </Text>
+                                  )}
                                   <Text style={[cardStyles.pill, isLate ? { color: statusColors.expired.text, backgroundColor: statusColors.expired.background } : { color: statusColors.current.text, backgroundColor: statusColors.current.background }]}>
                                     {isLate ? 'Late' : 'On Time'}
                                   </Text>
@@ -1301,6 +1480,22 @@ export default function SubjectHub() {
                           <FileText size={14} color={colors.brandPrimary} />
                           <Text style={formStyles.link}>{mySub.file_name || 'View Uploaded File'}</Text>
                         </BouncyPressable>
+
+                        {/* Grading & Private Feedback Display */}
+                        {mySub.marks_awarded !== null && mySub.marks_awarded !== undefined ? (
+                          <View style={{ backgroundColor: colors.brandPrimary + '10', borderWidth: 1, borderColor: colors.brandPrimary + '30', borderRadius: 8, padding: spacing.sm, marginTop: 4 }}>
+                            <Text style={[formStyles.label, { fontSize: 13, color: colors.brandPrimary }]}>
+                              Score: {mySub.marks_awarded} / {assign.max_marks || 100}
+                            </Text>
+                            {mySub.faculty_feedback ? (
+                              <Text style={[formStyles.body, { fontSize: 12, color: colors.inkSecondary, marginTop: 2 }]}>
+                                <Text style={{ fontWeight: '600' }}>Faculty Feedback (Private to you):</Text> {mySub.faculty_feedback}
+                              </Text>
+                            ) : null}
+                          </View>
+                        ) : (
+                          <Text style={[cardStyles.meta, { fontStyle: 'italic', marginTop: 2 }]}>Pending evaluation by faculty</Text>
+                        )}
                       </View>
                     ) : (
                       <Text style={[formStyles.body, { color: colors.inkSecondary, fontSize: 13, marginTop: 4 }]}>
