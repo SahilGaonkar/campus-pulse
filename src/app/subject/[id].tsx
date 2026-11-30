@@ -104,10 +104,20 @@ export default function SubjectHub() {
   const [pendingAttachments, setPendingAttachments] = useState<DocumentPicker.DocumentPickerAsset[]>([]);
   const [confirmConflict, setConfirmConflict] = useState(false);
 
-  // Grading state for Faculty
+  // Grading & Private Feedback state for Faculty (Separated)
   const [gradingSubmissionId, setGradingSubmissionId] = useState<string | null>(null);
   const [gradingMarks, setGradingMarks] = useState('');
-  const [gradingFeedback, setGradingFeedback] = useState('');
+  const [commentingSubmissionId, setCommentingSubmissionId] = useState<string | null>(null);
+  const [privateComment, setPrivateComment] = useState('');
+
+  // Edit Announcement / Post state for Faculty
+  const [editingPostId, setEditingPostId] = useState<string | null>(null);
+  const [editPostTitle, setEditPostTitle] = useState('');
+  const [editPostBody, setEditPostBody] = useState('');
+  const [editPostLocation, setEditPostLocation] = useState('');
+  const [editPostEventDate, setEditPostEventDate] = useState('');
+  const [editPostEventTime, setEditPostEventTime] = useState('');
+  const [editPostMaxMarks, setEditPostMaxMarks] = useState('');
 
   // Edit/Extend deadline state
   const [editingDeadlinePostId, setEditingDeadlinePostId] = useState<string | null>(null);
@@ -370,17 +380,97 @@ export default function SubjectHub() {
         .from('subject_submissions')
         .update({
           marks_awarded: marksNum,
-          faculty_feedback: gradingFeedback.trim() || null,
           graded_at: new Date().toISOString(),
           graded_by: profile?.id ?? null,
         })
         .eq('id', submission.id);
 
       if (gradeError) throw gradeError;
-      setToast('Marks & private comment saved!');
+      setToast('Marks awarded saved!');
       setGradingSubmissionId(null);
       setGradingMarks('');
-      setGradingFeedback('');
+      refresh();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSavePrivateComment(submission: SubjectSubmission) {
+    if (!isOwner || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const { error: commentError } = await supabase
+        .from('subject_submissions')
+        .update({
+          faculty_feedback: privateComment.trim() || null,
+        })
+        .eq('id', submission.id);
+
+      if (commentError) throw commentError;
+      setToast('Private comment sent to student!');
+      setCommentingSubmissionId(null);
+      setPrivateComment('');
+      refresh();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveEditPost(post: SubjectPost) {
+    if (!isOwner || busy) return;
+    if (!editPostTitle.trim() || !editPostBody.trim()) {
+      setError('Title and Details cannot be empty.');
+      return;
+    }
+
+    setBusy(true);
+    setError('');
+    try {
+      const changes: string[] = [];
+      if (editPostTitle.trim() !== post.title) {
+        changes.push(`Title changed from "${post.title}" to "${editPostTitle.trim()}"`);
+      }
+      if (editPostBody.trim() !== post.body) {
+        changes.push('Details / content revised');
+      }
+      if ((editPostLocation.trim() || null) !== post.location) {
+        changes.push(`Location changed: ${post.location || 'None'} → ${editPostLocation.trim() || 'None'}`);
+      }
+      if (post.post_type === 'assignment') {
+        const nextMarks = editPostMaxMarks.trim() ? Number(editPostMaxMarks.trim()) : null;
+        if (nextMarks !== post.max_marks) {
+          changes.push(`Max Marks updated: ${post.max_marks ?? 'None'} → ${nextMarks ?? 'None'}`);
+        }
+      }
+      if ((editPostEventDate || null) !== post.event_date || (editPostEventTime || null) !== post.event_time) {
+        changes.push(`Event schedule updated: ${editPostEventDate || 'None'} ${editPostEventTime || ''}`.trim());
+      }
+
+      const changeSummary = changes.length > 0 ? changes.join('; ') : 'Content updated by instructor';
+
+      const { error: updateError } = await supabase
+        .from('subject_posts')
+        .update({
+          title: editPostTitle.trim(),
+          body: editPostBody.trim(),
+          location: editPostLocation.trim() || null,
+          event_date: editPostEventDate || null,
+          event_time: editPostEventTime || null,
+          max_marks: post.post_type === 'assignment' && editPostMaxMarks.trim() ? Number(editPostMaxMarks.trim()) : post.max_marks,
+          is_edited: true,
+          last_change_summary: changeSummary,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', post.id);
+
+      if (updateError) throw updateError;
+      setEditingPostId(null);
+      setToast(`Updated: ${changeSummary.split('; ')[0]}`);
       refresh();
     } catch (failure) {
       setError(errorMessage(failure));
@@ -627,13 +717,32 @@ export default function SubjectHub() {
     const postSubmissions = (data?.submissions ?? []).filter((s) => s.post_id === post.id);
     const postAttachments = (data?.attachments ?? []).filter((a) => a.post_id === post.id);
     const isEditingDeadline = editingDeadlinePostId === post.id;
+    const isEditingThisPost = editingPostId === post.id;
 
     return (
       <View key={post.id} style={formStyles.panel}>
         <View style={cardStyles.line}>
           <Text style={cardStyles.pill}>{post.post_type.toUpperCase()}</Text>
+          {post.is_edited ? (
+            <Text style={[cardStyles.pill, { backgroundColor: statusColors.updated.background, color: statusColors.updated.text, fontWeight: '700' }]}>
+              EDITED
+            </Text>
+          ) : null}
           <Text style={cardStyles.meta}>{new Date(post.created_at).toLocaleDateString()}</Text>
         </View>
+
+        {/* Change alert pill for students when post has been edited */}
+        {post.is_edited && post.last_change_summary ? (
+          <View style={{ backgroundColor: statusColors.updated.background, borderWidth: 1, borderColor: statusColors.updated.text + '40', borderRadius: layout.controlRadius, padding: spacing.xs, marginVertical: 4 }}>
+            <Text style={[formStyles.label, { fontSize: 12, color: statusColors.updated.text }]}>
+              Notice: This {post.post_type} was edited by instructor
+            </Text>
+            <Text style={[formStyles.body, { fontSize: 12, color: colors.inkPrimary }]}>
+              Changes: {post.last_change_summary}
+            </Text>
+          </View>
+        ) : null}
+
         <Text style={formStyles.subheading}>{post.title}</Text>
         <Text style={formStyles.body}>{post.body}</Text>
 
@@ -666,21 +775,69 @@ export default function SubjectHub() {
           </View>
         ) : null}
 
+        {/* Faculty Post Edit / Deadline Management */}
         {isOwner ? (
-          <View style={{ gap: spacing.xs }}>
-            <BouncyPressable
-              onPress={() => {
-                if (isEditingDeadline) {
-                  setEditingDeadlinePostId(null);
-                } else {
-                  setEditingDeadlinePostId(post.id);
-                  setEditDeadlineDate(post.deadline_at ? campusDay(post.deadline_at) : '');
-                  setEditDeadlineTime(post.deadline_at ? campusTime(post.deadline_at) : '23:59');
-                }
-              }}
-            >
-              <Text style={formStyles.link}>{isEditingDeadline ? 'Cancel deadline edit' : 'Edit / Extend Deadline'}</Text>
-            </BouncyPressable>
+          <View style={{ gap: spacing.xs, marginTop: spacing.xs }}>
+            <View style={[cardStyles.line, { gap: spacing.sm }]}>
+              <BouncyPressable
+                onPress={() => {
+                  if (isEditingThisPost) {
+                    setEditingPostId(null);
+                  } else {
+                    setEditingPostId(post.id);
+                    setEditPostTitle(post.title);
+                    setEditPostBody(post.body);
+                    setEditPostLocation(post.location || '');
+                    setEditPostEventDate(post.event_date || '');
+                    setEditPostEventTime(post.event_time || '');
+                    setEditPostMaxMarks(post.max_marks ? String(post.max_marks) : '');
+                  }
+                }}
+              >
+                <Text style={formStyles.link}>{isEditingThisPost ? 'Cancel Post Edit' : 'Edit Post & Content'}</Text>
+              </BouncyPressable>
+
+              <BouncyPressable
+                onPress={() => {
+                  if (isEditingDeadline) {
+                    setEditingDeadlinePostId(null);
+                  } else {
+                    setEditingDeadlinePostId(post.id);
+                    setEditDeadlineDate(post.deadline_at ? campusDay(post.deadline_at) : '');
+                    setEditDeadlineTime(post.deadline_at ? campusTime(post.deadline_at) : '23:59');
+                  }
+                }}
+              >
+                <Text style={formStyles.link}>{isEditingDeadline ? 'Cancel Deadline Edit' : 'Edit / Extend Deadline'}</Text>
+              </BouncyPressable>
+            </View>
+
+            {/* In-place Post Content Editor for Faculty */}
+            {isEditingThisPost ? (
+              <View style={styles.editBox}>
+                <Text style={[formStyles.label, { color: colors.brandPrimary }]}>Edit {post.post_type.toUpperCase()} Details</Text>
+                <Field label="Title *" value={editPostTitle} onChangeText={setEditPostTitle} maxLength={200} editable={!busy} />
+                <Field label="Details / Body *" value={editPostBody} onChangeText={setEditPostBody} multiline maxLength={20000} editable={!busy} />
+                <Field label="Room / Location (optional)" value={editPostLocation} onChangeText={setEditPostLocation} maxLength={160} editable={!busy} />
+                {post.post_type === 'assignment' ? (
+                  <Field
+                    label="Maximum Marks / Total Score (optional)"
+                    value={editPostMaxMarks}
+                    onChangeText={setEditPostMaxMarks}
+                    keyboardType="numeric"
+                    maxLength={6}
+                    editable={!busy}
+                  />
+                ) : null}
+                <View style={[cardStyles.line, { gap: spacing.xs, marginTop: 4 }]}>
+                  <Submit label={busy ? 'Saving...' : 'Save & Broadcast Changes'} disabled={busy || !editPostTitle.trim() || !editPostBody.trim()} onPress={() => void handleSaveEditPost(post)} />
+                  <BouncyPressable onPress={() => setEditingPostId(null)} style={styles.smallActionBtn}>
+                    <Text style={cardStyles.meta}>Cancel</Text>
+                  </BouncyPressable>
+                </View>
+              </View>
+            ) : null}
+
             {isEditingDeadline ? (
               <View style={styles.editBox}>
                 <DatePickerField label="New Deadline Date" value={editDeadlineDate} onChange={setEditDeadlineDate} />
@@ -749,28 +906,31 @@ export default function SubjectHub() {
                     </View>
 
                     {/* Student Grade Display & Private Faculty Feedback */}
-                    {isGraded ? (
-                      <View style={[styles.editBox, { backgroundColor: colors.bgSurface, borderWidth: 1, borderColor: colors.pastelMint, marginTop: 4 }]}>
-                        <View style={cardStyles.line}>
-                          <Text style={[cardStyles.pill, { backgroundColor: colors.pastelMint, color: colors.inkPrimary, fontWeight: '700' }]}>
-                            Marks Achieved: {sub.marks_awarded} / {post.max_marks || 100}
-                          </Text>
-                          {sub.graded_at ? (
-                            <Text style={cardStyles.meta}>Graded {new Date(sub.graded_at).toLocaleDateString()}</Text>
-                          ) : null}
-                        </View>
-                        {sub.faculty_feedback ? (
-                          <View style={{ marginTop: 4, backgroundColor: colors.bgSubtle, padding: 8, borderRadius: layout.controlRadius }}>
-                            <Text style={[formStyles.label, { fontSize: 13, color: colors.inkPrimary }]}>Faculty Feedback (Private to you):</Text>
-                            <Text style={formStyles.body}>{sub.faculty_feedback}</Text>
+                    <View style={{ marginTop: 4, gap: 4 }}>
+                      {isGraded ? (
+                        <View style={[styles.editBox, { backgroundColor: colors.bgSurface, borderWidth: 1, borderColor: colors.pastelMint }]}>
+                          <View style={cardStyles.line}>
+                            <Text style={[cardStyles.pill, { backgroundColor: colors.pastelMint, color: colors.inkPrimary, fontWeight: '700' }]}>
+                              Marks Achieved: {sub.marks_awarded} / {post.max_marks || 100}
+                            </Text>
+                            {sub.graded_at ? (
+                              <Text style={cardStyles.meta}>Graded {new Date(sub.graded_at).toLocaleDateString()}</Text>
+                            ) : null}
                           </View>
-                        ) : null}
-                      </View>
-                    ) : (
-                      <Text style={[cardStyles.meta, { fontStyle: 'italic', color: colors.inkSecondary, marginTop: 2 }]}>
-                        Grading pending by instructor.
-                      </Text>
-                    )}
+                        </View>
+                      ) : (
+                        <Text style={[cardStyles.meta, { fontStyle: 'italic', color: colors.inkSecondary }]}>
+                          Grading pending by instructor.
+                        </Text>
+                      )}
+
+                      {sub.faculty_feedback ? (
+                        <View style={{ backgroundColor: colors.bgSubtle, padding: 8, borderRadius: layout.controlRadius, borderWidth: 1, borderColor: colors.pastelLavender }}>
+                          <Text style={[formStyles.label, { fontSize: 13, color: colors.inkPrimary }]}>Faculty Feedback (Private to you):</Text>
+                          <Text style={formStyles.body}>{sub.faculty_feedback}</Text>
+                        </View>
+                      ) : null}
+                    </View>
                   </View>
                 );
               })}
@@ -1137,6 +1297,7 @@ export default function SubjectHub() {
                           assign.deadline_at && new Date(sub.submitted_at).getTime() > new Date(assign.deadline_at).getTime(),
                         );
                         const isGradingThis = gradingSubmissionId === sub.id;
+                        const isCommentingThis = commentingSubmissionId === sub.id;
                         const hasScore = sub.marks_awarded !== null && sub.marks_awarded !== undefined;
 
                         return (
@@ -1183,19 +1344,62 @@ export default function SubjectHub() {
                               </BouncyPressable>
                             </View>
 
-                            {/* Private Faculty Feedback Display */}
-                            {sub.faculty_feedback && !isGradingThis ? (
+                            {/* Private Faculty Comment Display */}
+                            {sub.faculty_feedback && !isCommentingThis ? (
                               <View style={{ marginTop: 4, backgroundColor: colors.bgSubtle, padding: 8, borderRadius: layout.controlRadius }}>
-                                <Text style={[formStyles.label, { fontSize: 12, color: colors.inkPrimary }]}>Private Comment to Student:</Text>
-                                <Text style={[formStyles.body, { fontSize: 13 }]}>{sub.faculty_feedback}</Text>
+                                <View style={[cardStyles.line, { justifyContent: 'space-between' }]}>
+                                  <Text style={[formStyles.label, { fontSize: 12, color: colors.inkPrimary }]}>Private Message to Student:</Text>
+                                  <BouncyPressable
+                                    onPress={() => {
+                                      setCommentingSubmissionId(sub.id);
+                                      setPrivateComment(sub.faculty_feedback || '');
+                                    }}
+                                  >
+                                    <Text style={[formStyles.link, { fontSize: 12 }]}>Edit Message</Text>
+                                  </BouncyPressable>
+                                </View>
+                                <Text style={[formStyles.body, { fontSize: 13, marginTop: 2 }]}>{sub.faculty_feedback}</Text>
                               </View>
                             ) : null}
 
-                            {/* Faculty Grading Form */}
+                            {/* Separated Private Comment Editor (Anytime: before, during, or after grading) */}
+                            {isCommentingThis ? (
+                              <View style={{ gap: spacing.xs, marginTop: spacing.xs, paddingTop: spacing.xs, borderTopWidth: 1, borderColor: colors.bgSubtle }}>
+                                <Text style={[formStyles.label, { color: colors.inkPrimary }]}>
+                                  Private Message to Student (Visible ONLY to {peopleMap.get(sub.student_id) ?? 'this student'})
+                                </Text>
+                                <Field
+                                  label="Direct Message / Comment"
+                                  placeholder="e.g. Please resubmit appendix B, or check lecture 4 notes..."
+                                  value={privateComment}
+                                  onChangeText={setPrivateComment}
+                                  multiline
+                                  maxLength={1000}
+                                />
+                                <View style={[cardStyles.line, { gap: spacing.xs }]}>
+                                  <Submit
+                                    label={busy ? 'Sending...' : 'Send Message'}
+                                    disabled={busy}
+                                    onPress={() => void handleSavePrivateComment(sub)}
+                                  />
+                                  <BouncyPressable
+                                    onPress={() => {
+                                      setCommentingSubmissionId(null);
+                                      setPrivateComment('');
+                                    }}
+                                    style={styles.smallActionBtn}
+                                  >
+                                    <Text style={cardStyles.meta}>Cancel</Text>
+                                  </BouncyPressable>
+                                </View>
+                              </View>
+                            ) : null}
+
+                            {/* Separated Faculty Grading Form */}
                             {isGradingThis ? (
                               <View style={{ gap: spacing.xs, marginTop: spacing.xs, paddingTop: spacing.xs, borderTopWidth: 1, borderColor: colors.bgSubtle }}>
                                 <Text style={[formStyles.label, { color: colors.brandPrimary }]}>
-                                  Grade Submission (Max: {assign.max_marks || 100} Marks)
+                                  Grade Assignment (Max: {assign.max_marks || 100} Marks)
                                 </Text>
                                 <Field
                                   label={`Marks Achieved (0 - ${assign.max_marks || 100}) *`}
@@ -1205,17 +1409,9 @@ export default function SubjectHub() {
                                   keyboardType="numeric"
                                   maxLength={6}
                                 />
-                                <Field
-                                  label="Private Comment / Feedback (Visible ONLY to this respective student)"
-                                  placeholder="e.g. Well researched, code properly modularized..."
-                                  value={gradingFeedback}
-                                  onChangeText={setGradingFeedback}
-                                  multiline
-                                  maxLength={1000}
-                                />
                                 <View style={[cardStyles.line, { gap: spacing.xs }]}>
                                   <Submit
-                                    label={busy ? 'Saving...' : 'Save Grade & Comment'}
+                                    label={busy ? 'Saving...' : 'Save Grade'}
                                     disabled={busy || !gradingMarks.trim()}
                                     onPress={() => void handleGradeSubmission(sub, assign)}
                                   />
@@ -1223,7 +1419,6 @@ export default function SubjectHub() {
                                     onPress={() => {
                                       setGradingSubmissionId(null);
                                       setGradingMarks('');
-                                      setGradingFeedback('');
                                     }}
                                     style={styles.smallActionBtn}
                                   >
@@ -1231,22 +1426,36 @@ export default function SubjectHub() {
                                   </BouncyPressable>
                                 </View>
                               </View>
-                            ) : (
-                              <View style={[cardStyles.line, { marginTop: 6, justifyContent: 'flex-end' }]}>
+                            ) : null}
+
+                            {/* Action Buttons: Grade & Private Comment Separated */}
+                            {!isGradingThis && !isCommentingThis ? (
+                              <View style={[cardStyles.line, { marginTop: 6, justifyContent: 'flex-end', gap: spacing.xs }]}>
+                                <BouncyPressable
+                                  onPress={() => {
+                                    setCommentingSubmissionId(sub.id);
+                                    setPrivateComment(sub.faculty_feedback || '');
+                                  }}
+                                  style={[styles.smallActionBtn, { backgroundColor: colors.pastelPeriwinkle, paddingHorizontal: 10, paddingVertical: 4, borderRadius: layout.pillRadius }]}
+                                >
+                                  <Text style={[formStyles.link, { fontSize: 13 }]}>
+                                    {sub.faculty_feedback ? 'Edit Private Comment' : '+ Send Private Comment'}
+                                  </Text>
+                                </BouncyPressable>
+
                                 <BouncyPressable
                                   onPress={() => {
                                     setGradingSubmissionId(sub.id);
                                     setGradingMarks(sub.marks_awarded !== null && sub.marks_awarded !== undefined ? String(sub.marks_awarded) : '');
-                                    setGradingFeedback(sub.faculty_feedback || '');
                                   }}
                                   style={[styles.smallActionBtn, { backgroundColor: colors.pastelLavender, paddingHorizontal: 10, paddingVertical: 4, borderRadius: layout.pillRadius }]}
                                 >
                                   <Text style={[formStyles.link, { fontSize: 13 }]}>
-                                    {hasScore ? 'Edit Grade / Comment' : '+ Grade & Add Comment'}
+                                    {hasScore ? 'Edit Grade' : '+ Enter Grade'}
                                   </Text>
                                 </BouncyPressable>
                               </View>
-                            )}
+                            ) : null}
                           </View>
                         );
                       })}
@@ -1482,20 +1691,24 @@ export default function SubjectHub() {
                         </BouncyPressable>
 
                         {/* Grading & Private Feedback Display */}
-                        {mySub.marks_awarded !== null && mySub.marks_awarded !== undefined ? (
-                          <View style={{ backgroundColor: colors.brandPrimary + '10', borderWidth: 1, borderColor: colors.brandPrimary + '30', borderRadius: 8, padding: spacing.sm, marginTop: 4 }}>
-                            <Text style={[formStyles.label, { fontSize: 13, color: colors.brandPrimary }]}>
-                              Score: {mySub.marks_awarded} / {assign.max_marks || 100}
-                            </Text>
-                            {mySub.faculty_feedback ? (
-                              <Text style={[formStyles.body, { fontSize: 12, color: colors.inkSecondary, marginTop: 2 }]}>
-                                <Text style={{ fontWeight: '600' }}>Faculty Feedback (Private to you):</Text> {mySub.faculty_feedback}
+                        <View style={{ marginTop: 4, gap: 4 }}>
+                          {mySub.marks_awarded !== null && mySub.marks_awarded !== undefined ? (
+                            <View style={{ backgroundColor: colors.brandPrimary + '10', borderWidth: 1, borderColor: colors.brandPrimary + '30', borderRadius: 8, padding: spacing.sm }}>
+                              <Text style={[formStyles.label, { fontSize: 13, color: colors.brandPrimary }]}>
+                                Score: {mySub.marks_awarded} / {assign.max_marks || 100}
                               </Text>
-                            ) : null}
-                          </View>
-                        ) : (
-                          <Text style={[cardStyles.meta, { fontStyle: 'italic', marginTop: 2 }]}>Pending evaluation by faculty</Text>
-                        )}
+                            </View>
+                          ) : (
+                            <Text style={[cardStyles.meta, { fontStyle: 'italic' }]}>Pending evaluation by faculty</Text>
+                          )}
+
+                          {mySub.faculty_feedback ? (
+                            <View style={{ backgroundColor: colors.bgSubtle, padding: 8, borderRadius: layout.controlRadius, borderWidth: 1, borderColor: colors.pastelLavender }}>
+                              <Text style={[formStyles.label, { fontSize: 12, color: colors.inkPrimary }]}>Faculty Feedback (Private to you):</Text>
+                              <Text style={[formStyles.body, { fontSize: 13, marginTop: 2 }]}>{mySub.faculty_feedback}</Text>
+                            </View>
+                          ) : null}
+                        </View>
                       </View>
                     ) : (
                       <Text style={[formStyles.body, { color: colors.inkSecondary, fontSize: 13, marginTop: 4 }]}>
