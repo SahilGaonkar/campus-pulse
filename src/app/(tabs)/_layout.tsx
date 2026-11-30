@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 import { PlatformPressable, useLinkBuilder } from 'expo-router/react-navigation';
-import { Bell, BookOpen, CalendarDays, Clock, LayoutList, MessageSquare, PencilLine, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react-native';
+import { Bell, BookOpen, CalendarDays, Clock, LayoutList, MessageSquare, PlusCircle, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react-native';
 import { isValidElement, useEffect, useState } from 'react';
 import { Image, Keyboard, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
@@ -18,7 +18,7 @@ const tabs = new Map<string, { label: string; icon: LucideIcon }>([
   ['subjects', { label: 'Subjects', icon: BookOpen }],
   ['calendar', { label: 'Calendar', icon: CalendarDays }],
   ['queries', { label: 'Queries', icon: MessageSquare }],
-  ['publish', { label: 'Publish', icon: PencilLine }],
+  ['publish', { label: 'Create', icon: PlusCircle }],
   ['admin', { label: 'Admin', icon: ShieldCheck }],
   ['profile', { label: 'Profile', icon: UserRound }],
 ]);

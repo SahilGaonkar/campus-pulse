@@ -142,16 +142,33 @@ export type SubjectModerationLog = {
   created_at: string;
 };
 
+export type ClassroomType = 'classroom' | 'lab' | 'class_and_lab';
+
+export type Classroom = {
+  id: string;
+  room_code: string;
+  name: string;
+  room_type: ClassroomType;
+  capacity: number;
+  building: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TimetableSlotType = 'lecture' | 'lunch_break' | 'empty_slot';
+
 export type TimetableEntry = {
   id: string;
   course_id: string;
   semester: number;
-  faculty_id: string;
+  faculty_id: string | null;
   subject_id: string | null;
   subject_name: string;
-  classroom_id: string;
+  classroom_id: string | null;
   day_of_week: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday';
   period_label: string;
+  slot_type?: TimetableSlotType;
   start_time: string;
   end_time: string;
   notes: string | null;
@@ -196,6 +213,7 @@ export type Database = {
       subject_submissions: Table<SubjectSubmission>;
       subject_moderation_logs: Table<SubjectModerationLog>;
       timetable_entries: Table<TimetableEntry>;
+      classrooms: Table<Classroom>;
       student_reports: Table<StudentReport>;
     };
     Views: Record<never, never>;
