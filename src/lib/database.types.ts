@@ -215,6 +215,7 @@ export type QueryStatus = 'pending' | 'in_review' | 'resolved';
 export type Audience = Pick<Profile, 'department_id' | 'course_id' | 'year' | 'semester'>;
 export type Announcement = Audience & {
   id: string; title: string; body: string; category_id: string; publisher_id: string;
+  updated_by?: string | null;
   event_date: string | null; event_end_date?: string | null; event_time: string | null; location: string | null;
   deadline_at: string | null; expires_at: string | null; status: AnnouncementStatus;
   authority_level: number; version_number: number;

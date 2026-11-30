@@ -60,7 +60,9 @@ export default function AnnouncementDetail({ noticeId }: { noticeId?: string } =
           <FormMessage message="Information only: This circular / fee deadline applies strictly to students. You have no pending submissions or fee actions." />
         )}
         <AnnouncementCard notice={notice} category={categoryName}
-          publisher={publisher?.full_name} attachments={data.attachments.length} staticTitle />
+          publisher={publisher?.full_name}
+          updatedBy={notice.updated_by ? data.people.find((p) => p.id === notice.updated_by)?.full_name : undefined}
+          attachments={data.attachments.length} staticTitle />
         {notice.deadline_at ? (
           <CountdownTimer
             deadlineAt={notice.deadline_at}

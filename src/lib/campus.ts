@@ -129,12 +129,14 @@ export function relevant(notice: Partial<Audience>, audience: Audience) {
 }
 
 export function canEditNotice(profile: Profile | null, notice: Announcement) {
-  return Boolean(profile?.is_verified && (profile.role === 'admin' || (
-    profile.role !== 'student' &&
-    (notice.publisher_id === profile.id || (
-      profile.role === 'dept_coordinator' && profile.department_id !== null && profile.department_id === notice.department_id
-    ))
-  )));
+  // Staff (office_staff, faculty, dept_coordinator) and admin can edit any announcement published by staff
+  return Boolean(
+    profile?.is_verified &&
+      (profile.role === 'admin' ||
+        profile.role === 'office_staff' ||
+        profile.role === 'faculty' ||
+        profile.role === 'dept_coordinator'),
+  );
 }
 
 export async function catalog(signal: AbortSignal) {

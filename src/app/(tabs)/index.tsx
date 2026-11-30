@@ -96,6 +96,7 @@ export default function Feed() {
         selected={split && selectedId === notice.id}
         category={data?.categories.find(({ id }) => id === notice.category_id)?.name}
         publisher={data?.publishers.find(({ id }) => id === notice.publisher_id)?.full_name}
+        updatedBy={notice.updated_by ? data?.publishers.find(({ id }) => id === notice.updated_by)?.full_name : undefined}
         attachments={data?.counts.get(notice.id) ?? 0} saved={data?.saved.has(notice.id)} busy={busy !== null}
         onSave={() => {
           if (!userId || busy) return;

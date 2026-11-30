@@ -8,6 +8,7 @@ import {
   FileCheck2,
   GraduationCap,
   HelpCircle,
+  Megaphone,
   MessageCircle,
   MessageSquare,
   Sparkles,
@@ -20,8 +21,9 @@ import { CampusScreen } from '../../components/ui/CampusScreen';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { FormMessage, formStyles } from '../../components/ui/Form';
 import { SkeletonCards } from '../../components/ui/Skeleton';
-import { allRows, directory, useCampusData } from '../../lib/campus';
+import { allRows, directory, noticeList, relevant, useCampusData } from '../../lib/campus';
 import type {
+  Announcement,
   Profile,
   StudentQuery,
   Subject,
@@ -38,6 +40,7 @@ import { colors, layout, spacing, statusColors, typography } from '../../theme/t
 export type UpdateItem = {
   id: string;
   type:
+    | 'announcement_edit'
     | 'post_edit'
     | 'query_reply'
     | 'grade_awarded'
@@ -52,10 +55,11 @@ export type UpdateItem = {
   badge: string;
   badgeColor?: { background: string; text: string };
   deadlineAt?: string | null;
-  read?: boolean;
+  editedByName?: string | null;
 };
 
 const live = [
+  'announcements',
   'subject_posts',
   'subject_submissions',
   'student_queries',
@@ -64,18 +68,49 @@ const live = [
   'subject_enrollments',
 ] as const;
 
+type DateGroup = 'Today' | 'This Week' | 'This Month' | 'Older';
+
+function getDateGroup(timestamp: string): DateGroup {
+  const date = new Date(timestamp);
+  const now = new Date();
+
+  // Reset hours to compare calendar days
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfTomorrow = startOfToday + 24 * 60 * 60 * 1000;
+  const time = date.getTime();
+
+  if (time >= startOfToday && time < startOfTomorrow) {
+    return 'Today';
+  }
+
+  // This Week (last 7 days from today)
+  const startOfWeek = startOfToday - 6 * 24 * 60 * 60 * 1000;
+  if (time >= startOfWeek) {
+    return 'This Week';
+  }
+
+  // This Month (current calendar month or within 30 days)
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  if (time >= startOfMonth) {
+    return 'This Month';
+  }
+
+  return 'Older';
+}
+
 export default function UpdatesScreen() {
   const router = useRouter();
   const { profile } = useAuth();
   const userId = profile?.id;
-  const [filter, setFilter] = useState<'all' | 'posts' | 'grades' | 'queries' | 'discussions'>('all');
+  const isStaffOrAdmin = Boolean(profile && profile.role !== 'student');
+  const [filter, setFilter] = useState<'all' | 'notices' | 'posts' | 'grades' | 'queries' | 'discussions'>('all');
 
   const load = useCallback(
     async (signal: AbortSignal) => {
       if (!userId) return null;
 
-      // 1. Fetch user's enrollments and subjects
-      const [enrollments, subjects, people] = await Promise.all([
+      // 1. Fetch user's enrollments, subjects, notices, and directory
+      const [enrollments, subjects, people, notices] = await Promise.all([
         allRows((from, to) =>
           supabase
             .from('subject_enrollments')
@@ -92,6 +127,7 @@ export default function UpdatesScreen() {
             .abortSignal(signal),
         ),
         directory(signal),
+        noticeList(signal),
       ]);
 
       const myEnrolledSubjectIds = (enrollments as SubjectEnrollment[]).map((e) => e.subject_id);
@@ -158,6 +194,7 @@ export default function UpdatesScreen() {
         enrollments: enrollments as SubjectEnrollment[],
         subjects: subjects as Subject[],
         people: people as Profile[],
+        notices: notices as Announcement[],
         posts: posts as SubjectPost[],
         submissions: mySubmissions as SubjectSubmission[],
         queries: queries as StudentQuery[],
@@ -186,26 +223,63 @@ export default function UpdatesScreen() {
   // Construct unified notifications & updates stream
   const updates: UpdateItem[] = [];
 
-  // A. Edited classroom posts (announcements, assignments, etc.)
-  (data?.posts ?? []).forEach((post) => {
-    if (post.is_edited && post.last_change_summary) {
-      const subjectName = subjectsMap.get(post.subject_id) ?? 'Classroom';
+  // A. Edited Campus Announcements (by any staff)
+  (data?.notices ?? []).forEach((notice) => {
+    if (notice.status === 'updated' && notice.last_change_summary) {
+      if (profile && !relevant(notice, profile) && !isStaffOrAdmin) return;
+
+      const editorName = notice.updated_by ? (peopleMap.get(notice.updated_by) ?? 'Staff Member') : 'Campus Publisher';
+      const publisherName = peopleMap.get(notice.publisher_id) ?? 'Publisher';
+
+      // For staff and admin: clearly state who edited it
+      const subtitle = isStaffOrAdmin
+        ? `Edited by ${editorName} (Original: ${publisherName})`
+        : `Announcement updated · ${notice.last_change_summary.split('; ')[0]}`;
+
       updates.push({
-        id: `post_edit_${post.id}_${post.updated_at}`,
-        type: 'post_edit',
-        title: `Edited: "${post.title}"`,
-        subtitle: `${subjectName} · Post content updated by instructor`,
-        details: post.last_change_summary,
-        targetPath: { pathname: '/subject/[id]', params: { id: post.subject_id } },
-        timestamp: post.updated_at || post.created_at,
-        badge: 'POST EDITED',
+        id: `notice_edit_${notice.id}_${notice.updated_at}`,
+        type: 'announcement_edit',
+        title: `Circular Update: "${notice.title}"`,
+        subtitle,
+        details: isStaffOrAdmin
+          ? `Changes made by ${editorName}: ${notice.last_change_summary}`
+          : notice.last_change_summary,
+        targetPath: { pathname: '/announcement/[id]', params: { id: notice.id } },
+        timestamp: notice.updated_at || notice.created_at,
+        badge: isStaffOrAdmin ? `EDITED BY ${editorName.toUpperCase()}` : 'EDITED',
         badgeColor: { background: statusColors.updated.background, text: statusColors.updated.text },
-        deadlineAt: post.deadline_at,
+        deadlineAt: notice.deadline_at,
+        editedByName: editorName,
       });
     }
   });
 
-  // B. Responded student queries (with pending, in-process, or resolved updates)
+  // B. Edited classroom posts (announcements, assignments, etc.)
+  (data?.posts ?? []).forEach((post) => {
+    if (post.is_edited && post.last_change_summary) {
+      const subjectName = subjectsMap.get(post.subject_id) ?? 'Classroom';
+      const authorName = peopleMap.get(post.author_id) ?? 'Instructor';
+      const subtitle = isStaffOrAdmin
+        ? `${subjectName} · Edited by ${authorName}`
+        : `${subjectName} · Post content updated by instructor`;
+
+      updates.push({
+        id: `post_edit_${post.id}_${post.updated_at}`,
+        type: 'post_edit',
+        title: `Classroom Update: "${post.title}"`,
+        subtitle,
+        details: post.last_change_summary,
+        targetPath: { pathname: '/subject/[id]', params: { id: post.subject_id } },
+        timestamp: post.updated_at || post.created_at,
+        badge: isStaffOrAdmin ? `EDITED BY ${authorName.toUpperCase()}` : 'POST EDITED',
+        badgeColor: { background: statusColors.updated.background, text: statusColors.updated.text },
+        deadlineAt: post.deadline_at,
+        editedByName: authorName,
+      });
+    }
+  });
+
+  // C. Responded student queries (with pending, in-process, or resolved updates)
   (data?.queries ?? []).forEach((query) => {
     if (query.staff_response || query.status !== 'pending') {
       const statusLabel =
@@ -233,7 +307,7 @@ export default function UpdatesScreen() {
     }
   });
 
-  // C. Grade awarded or private feedback on assignments
+  // D. Grade awarded or private feedback on assignments
   (data?.submissions ?? []).forEach((sub) => {
     const post = postsMap.get(sub.post_id);
     const subjectName = post ? (subjectsMap.get(post.subject_id) ?? 'Classroom') : 'Classroom';
@@ -271,9 +345,8 @@ export default function UpdatesScreen() {
     }
   });
 
-  // D. Classroom discussions & replies
+  // E. Classroom discussions & replies
   (data?.messages ?? []).forEach((msg) => {
-    // Only alert if message is from someone else
     if (msg.author_id !== userId) {
       const thread = threadsMap.get(msg.thread_id);
       const subjectName = thread ? (subjectsMap.get(thread.subject_id) ?? 'Classroom') : 'Classroom';
@@ -302,6 +375,7 @@ export default function UpdatesScreen() {
   // Apply quick filter tabs
   const filtered = updates.filter((item) => {
     if (filter === 'all') return true;
+    if (filter === 'notices') return item.type === 'announcement_edit';
     if (filter === 'posts') return item.type === 'post_edit';
     if (filter === 'grades') return item.type === 'grade_awarded' || item.type === 'private_comment';
     if (filter === 'queries') return item.type === 'query_reply';
@@ -309,8 +383,25 @@ export default function UpdatesScreen() {
     return true;
   });
 
+  // Group items by date: Today, This Week, This Month, Older
+  const groupedUpdates: Record<DateGroup, UpdateItem[]> = {
+    Today: [],
+    'This Week': [],
+    'This Month': [],
+    Older: [],
+  };
+
+  filtered.forEach((item) => {
+    const group = getDateGroup(item.timestamp);
+    groupedUpdates[group].push(item);
+  });
+
+  const dateGroupOrder: DateGroup[] = ['Today', 'This Week', 'This Month', 'Older'];
+
   function getIcon(type: UpdateItem['type']) {
     switch (type) {
+      case 'announcement_edit':
+        return <Megaphone size={18} color={colors.brandPrimary} />;
       case 'post_edit':
         return <Edit3 size={18} color={colors.brandPrimary} />;
       case 'grade_awarded':
@@ -332,10 +423,12 @@ export default function UpdatesScreen() {
       <View style={[formStyles.panel, { backgroundColor: colors.pastelLavender }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Sparkles size={20} color={colors.brandPrimary} />
-          <Text style={[formStyles.subheading, { fontSize: 18 }]}>Your Activity & Change Updates</Text>
+          <Text style={[formStyles.subheading, { fontSize: 18 }]}>Activity & Change Stream</Text>
         </View>
         <Text style={[formStyles.body, { color: colors.inkPrimary }]}>
-          Real-time updates on classroom announcement edits, query status changes, assignment grades, private teacher comments, and discussion replies.
+          {isStaffOrAdmin
+            ? 'Track campus notices edited by colleagues, classroom post revisions with author attribution, query progress, and grades.'
+            : 'Real-time updates on circular updates, classroom revisions, query replies, grades, and private feedback.'}
         </Text>
       </View>
 
@@ -351,11 +444,19 @@ export default function UpdatesScreen() {
             </Text>
           </BouncyPressable>
           <BouncyPressable
+            onPress={() => setFilter('notices')}
+            style={[styles.filterChip, filter === 'notices' && styles.filterChipActive]}
+          >
+            <Text style={[styles.filterText, filter === 'notices' && styles.filterTextActive]}>
+              Campus Notices
+            </Text>
+          </BouncyPressable>
+          <BouncyPressable
             onPress={() => setFilter('posts')}
             style={[styles.filterChip, filter === 'posts' && styles.filterChipActive]}
           >
             <Text style={[styles.filterText, filter === 'posts' && styles.filterTextActive]}>
-              Edited Posts
+              Classroom Posts
             </Text>
           </BouncyPressable>
           <BouncyPressable
@@ -390,89 +491,104 @@ export default function UpdatesScreen() {
       {filtered.length === 0 ? (
         <View style={formStyles.panel}>
           <Text style={[formStyles.body, { textAlign: 'center', fontStyle: 'italic', marginVertical: spacing.md }]}>
-            No updates in this section yet. As soon as a classroom post is edited, a query response is posted, an assignment is graded, or a discussion is replied to, it will appear right here!
+            No updates in this section yet. As soon as a notice or classroom post is edited, a query response is posted, an assignment is graded, or a discussion is replied to, it will appear right here!
           </Text>
         </View>
       ) : (
-        filtered.map((item) => (
-          <BouncyPressable
-            key={item.id}
-            onPress={() => {
-              if (item.targetPath.params) {
-                router.push({
-                  pathname: item.targetPath.pathname as any,
-                  params: item.targetPath.params,
-                });
-              } else {
-                router.push(item.targetPath.pathname as any);
-              }
-            }}
-            style={[
-              formStyles.panel,
-              {
-                borderWidth: 1.5,
-                borderColor: '#E2E8F0',
-                padding: spacing.sm,
-                gap: 6,
-              },
-            ]}
-          >
-            {/* Top row: Type badge & Timestamp + Deadline Timer */}
-            <View style={[cardStyles.line, { justifyContent: 'space-between' }]}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <View style={styles.iconCircle}>{getIcon(item.type)}</View>
-                <Text
+        dateGroupOrder.map((group) => {
+          const items = groupedUpdates[group];
+          if (items.length === 0) return null;
+
+          return (
+            <View key={group} style={{ gap: spacing.sm, marginTop: spacing.xs }}>
+              {/* Date Group Heading */}
+              <View style={styles.dateHeaderRow}>
+                <Text style={styles.dateHeaderText}>{group}</Text>
+                <View style={styles.dateHeaderLine} />
+              </View>
+
+              {items.map((item) => (
+                <BouncyPressable
+                  key={item.id}
+                  onPress={() => {
+                    if (item.targetPath.params) {
+                      router.push({
+                        pathname: item.targetPath.pathname as any,
+                        params: item.targetPath.params,
+                      });
+                    } else {
+                      router.push(item.targetPath.pathname as any);
+                    }
+                  }}
                   style={[
-                    cardStyles.pill,
-                    item.badgeColor
-                      ? { backgroundColor: item.badgeColor.background, color: item.badgeColor.text, fontWeight: '700' }
-                      : null,
+                    formStyles.panel,
+                    {
+                      borderWidth: 1.5,
+                      borderColor: '#E2E8F0',
+                      padding: spacing.sm,
+                      gap: 6,
+                    },
                   ]}
                 >
-                  {item.badge}
-                </Text>
-                <Text style={cardStyles.meta}>
-                  {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {new Date(item.timestamp).toLocaleDateString()}
-                </Text>
-              </View>
+                  {/* Top row: Type badge & Timestamp + Deadline Timer */}
+                  <View style={[cardStyles.line, { justifyContent: 'space-between' }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <View style={styles.iconCircle}>{getIcon(item.type)}</View>
+                      <Text
+                        style={[
+                          cardStyles.pill,
+                          item.badgeColor
+                            ? { backgroundColor: item.badgeColor.background, color: item.badgeColor.text, fontWeight: '700' }
+                            : null,
+                        ]}
+                      >
+                        {item.badge}
+                      </Text>
+                      <Text style={cardStyles.meta}>
+                        {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {new Date(item.timestamp).toLocaleDateString()}
+                      </Text>
+                    </View>
 
-              {item.deadlineAt ? (
-                <CountdownTimer deadlineAt={item.deadlineAt} compact />
-              ) : null}
+                    {item.deadlineAt ? (
+                      <CountdownTimer deadlineAt={item.deadlineAt} compact />
+                    ) : null}
+                  </View>
+
+                  {/* Title & Subtitle */}
+                  <Text style={[formStyles.label, { fontSize: 16, color: colors.inkPrimary, marginTop: 2 }]}>
+                    {item.title}
+                  </Text>
+                  <Text style={[cardStyles.meta, { color: colors.inkSecondary }]}>
+                    {item.subtitle}
+                  </Text>
+
+                  {/* Details Box */}
+                  {item.details ? (
+                    <View
+                      style={{
+                        backgroundColor: '#F8FAFC',
+                        borderWidth: 1,
+                        borderColor: '#E2E8F0',
+                        borderRadius: layout.controlRadius,
+                        padding: spacing.xs,
+                        marginTop: 2,
+                      }}
+                    >
+                      <Text style={[formStyles.body, { fontSize: 13, color: colors.inkPrimary }]}>
+                        {item.details}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {/* Action Hint */}
+                  <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 }}>
+                    <Text style={[formStyles.link, { fontSize: 13 }]}>Tap to open →</Text>
+                  </View>
+                </BouncyPressable>
+              ))}
             </View>
-
-            {/* Title & Subtitle */}
-            <Text style={[formStyles.label, { fontSize: 16, color: colors.inkPrimary, marginTop: 2 }]}>
-              {item.title}
-            </Text>
-            <Text style={[cardStyles.meta, { color: colors.inkSecondary }]}>
-              {item.subtitle}
-            </Text>
-
-            {/* Details Box */}
-            {item.details ? (
-              <View
-                style={{
-                  backgroundColor: '#F8FAFC',
-                  borderWidth: 1,
-                  borderColor: '#E2E8F0',
-                  borderRadius: layout.controlRadius,
-                  padding: spacing.xs,
-                  marginTop: 2,
-                }}
-              >
-                <Text style={[formStyles.body, { fontSize: 13, color: colors.inkPrimary }]}>
-                  {item.details}
-                </Text>
-              </View>
-            ) : null}
-
-            {/* Action Hint */}
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 }}>
-              <Text style={[formStyles.link, { fontSize: 13 }]}>Tap to open →</Text>
-            </View>
-          </BouncyPressable>
-        ))
+          );
+        })
       )}
     </CampusScreen>
   );
@@ -507,5 +623,23 @@ const styles = StyleSheet.create({
     backgroundColor: colors.pastelMint,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  dateHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  dateHeaderText: {
+    fontFamily: typography.heading,
+    fontSize: 14,
+    color: colors.inkSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  dateHeaderLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.bgSubtle,
   },
 });

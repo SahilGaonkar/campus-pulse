@@ -19,12 +19,13 @@ const categoryIcons = new Map<string, LucideIcon>([
   ['Results', Award],
 ]);
 
-export function AnnouncementCard({ notice, category, publisher, attachments, saved, busy, onSave, onOpen, selected, staticTitle = false, featured = false }: {
-  notice: Announcement; category?: string; publisher?: string; attachments?: number;
+export function AnnouncementCard({ notice, category, publisher, updatedBy, attachments, saved, busy, onSave, onOpen, selected, staticTitle = false, featured = false }: {
+  notice: Announcement; category?: string; publisher?: string; updatedBy?: string; attachments?: number;
   saved?: boolean; busy?: boolean; onSave?: () => void; featured?: boolean;
   onOpen?: () => void; selected?: boolean; staticTitle?: boolean;
 }) {
   const { profile } = useAuth();
+  const isStaffOrAdmin = Boolean(profile && profile.role !== 'student');
   const CategoryIcon = categoryIcons.get(category ?? '') ?? Bell;
   const status = statusColors[notice.status];
   const titleStyle = [formStyles.subheading, featured && styles.featuredTitle];
@@ -87,8 +88,16 @@ export function AnnouncementCard({ notice, category, publisher, attachments, sav
               )}
             </View>
           )}
-          {notice.status === 'updated' && notice.last_change_summary &&
-            <Text style={styles.meta}>{notice.last_change_summary.split('; ')[0]}</Text>}
+          {notice.status === 'updated' && notice.last_change_summary && (
+            <View style={{ gap: 2 }}>
+              <Text style={styles.meta}>{notice.last_change_summary.split('; ')[0]}</Text>
+              {isStaffOrAdmin && updatedBy ? (
+                <Text style={[styles.meta, { color: colors.brandPrimary, fontWeight: '600' }]}>
+                  Edited by: {updatedBy}
+                </Text>
+              ) : null}
+            </View>
+          )}
           <View style={styles.line}>
             <Text style={styles.meta}>{[publisher, authorityLabels[notice.authority_level - 1]].filter(Boolean).join(' · ')}</Text>
             {attachments !== undefined && <Text style={styles.meta}>{attachments} {attachments === 1 ? 'attachment' : 'attachments'}</Text>}
