@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { allRows, errorMessage, rows, useCampusData } from '../../lib/campus';
@@ -16,7 +16,8 @@ type SlotDraft = PartDraft & { parts: PartDraft[] };
 type TrackSlot = IsaSlot & { parts: IsaPart[] };
 type Scheme = { config: AssessmentConfig; slots: TrackSlot[] };
 type SchemeDraft = { sea: string; isa: string; rule: AssessmentRule; best: string; slots: SlotDraft[] };
-type RosterEntry = { id: string; name: string };
+type RosterEntry = { id: string; name: string; rollNumber?: string | null };
+type ScoreTarget = { config: AssessmentConfig; student: string; part: string | null; maximum: number; label: string };
 
 const trackLabels = { theory: 'Theory', lab: 'Lab' };
 const assessmentTracks = ['theory', 'lab'] as const;
@@ -33,6 +34,12 @@ function scoreKey(config: string, student: string, subdivision: string | null) {
   return [config, student, subdivision ?? 'sea'].join(':');
 }
 
+function countedMaxima(maxima: number[], count: number) {
+  const ordered = [...maxima].sort((a, b) => a - b);
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+  return { lowest: sum(ordered.slice(0, count)), highest: sum(ordered.slice(ordered.length - count)) };
+}
+
 function calculateGrade(scheme: Scheme, getScore: (part: string | null) => number | null) {
   const { config, slots } = scheme;
   const results = slots.map((slot) => {
@@ -42,9 +49,8 @@ function calculateGrade(scheme: Scheme, getScore: (part: string | null) => numbe
   });
   const completed = results.filter((slot) => slot.complete).sort((a, b) => b.score - a.score);
   const selected = completed.slice(0, config.isa_best_k);
-  const possible = selected.reduce((sum, slot) => sum + Math.round(slot.slot_max_marks * 100), 0);
   const isa = config.isa_best_k === 0 ? 0 : selected.length < config.isa_best_k ? null
-    : Math.round(selected.reduce((sum, slot) => sum + slot.score, 0) / possible * config.isa_max_marks * 100) / 100;
+    : selected.reduce((sum, slot) => sum + slot.score, 0) / 100;
   const sea = getScore(null) ?? (config.sea_max_marks === 0 ? 0 : null);
   return {
     slots: results, selected: new Set(selected.map((slot) => slot.id)), isa, sea,
@@ -75,12 +81,19 @@ function SchemeEditor({ scheme, maximum, save, onCancel, busy, error }: {
     slot.parts.every((part) => part.label.trim() && toCents(part.max) > 0) &&
     slot.parts.reduce((sum, part) => sum + toCents(part.max), 0) === toCents(slot.max));
   const countValid = isaCents === 0 ? slots.length === 0 : bestCount > 0 && bestCount <= slots.length;
-  const canSave = splitValid && slotsValid && countValid;
+  const { lowest, highest } = countedMaxima(slots.map((slot) => toCents(slot.max)), countValid ? bestCount : 0);
+  const isaValid = countValid && lowest === isaCents && highest === isaCents;
+  const canSave = splitValid && slotsValid && isaValid;
+  const suggestSlotMax = (count: number) => isaCents > 0 && count > 0 && Number.isInteger(isaCents / count)
+    ? String(isaCents / count / 100) : '';
+  const suggested = suggestSlotMax(bestCount);
 
-  function makeSlot(index: number): SlotDraft {
-    const label = `ISA ${index + 1}`;
-    return { key: `new-${++nextKey.current}`, label, max: '20',
-      parts: [{ key: `new-${++nextKey.current}`, label: 'Test', max: '20' }] };
+  function makeSlot(existing: SlotDraft[], slotMax = suggested): SlotDraft {
+    let number = existing.length + 1;
+    while (existing.some((slot) => slot.label === `ISA ${number}`)) number += 1;
+    const max = rule === 'best_k_of_n' ? slotMax : '';
+    return { key: `new-${++nextKey.current}`, label: `ISA ${number}`, max,
+      parts: [{ key: `new-${++nextKey.current}`, label: 'Test', max }] };
   }
 
   function updateSlot(index: number, value: SlotDraft) {
@@ -111,13 +124,27 @@ function SchemeEditor({ scheme, maximum, save, onCancel, busy, error }: {
       <Options label="Best of Presets">
         {[4, 3, 2].map((count) => <Option key={count} label={`Best of ${count - 1} out of ${count}`}
           selected={slots.length === count && best === String(count - 1)} onPress={() => {
-            if (!busy) setDraft({ ...draft, best: String(count - 1),
-              slots: Array.from({ length: count }, (_, index) => slots[index] ?? makeSlot(index)) });
+            if (busy) return;
+            const nextSlots = slots.slice(0, count);
+            while (nextSlots.length < count) nextSlots.push(makeSlot(nextSlots, suggestSlotMax(count - 1)));
+            setDraft({ ...draft, best: String(count - 1), slots: nextSlots });
           }} />)}
       </Options>
       <Field label={`Best K (out of ${slots.length} ISA slots)`} value={best} keyboardType="number-pad"
         editable={!busy} onChangeText={(value) => setDraft({ ...draft, best: value })} />
     </>}
+    <Text accessibilityLiveRegion="polite" style={[formStyles.body, { alignSelf: 'flex-start',
+      borderRadius: 999, padding: spacing.sm, backgroundColor: colors.bgSurface }]}>
+      {isaValid ? `ISA Configured: ${isaCents / 100} / ${isaCents / 100} Marks ✓`
+        : `ISA Mismatch: ${!countValid || !Number.isFinite(lowest) ? 'Pending' : lowest === highest ? lowest / 100 : `${lowest / 100}–${highest / 100}`} / ${Number.isFinite(isaCents) ? isaCents / 100 : '—'} Marks. Adjust slot marks so no marks are lost.`}
+    </Text>
+    {rule === 'best_k_of_n' && isaCents > 0 && bestCount > 0 && (suggested
+      ? <Option label={`Use ${suggested} marks per ISA slot`} selected={false} onPress={() => {
+        if (!busy) setDraft({ ...draft, slots: slots.map((slot) => ({ ...slot, max: suggested,
+          parts: slot.parts.length === 1 ? [{ ...slot.parts[0], max: suggested }] : slot.parts,
+        })) });
+      }} />
+      : bestCount < slots.length && <FormMessage error message="ISA marks cannot be divided evenly across K slots to two decimal places. Use another K or adjust the ISA maximum." />)}
     <Text style={formStyles.body}>Changing labels keeps existing scores. Removed components are excluded from the gradebook.</Text>
     {slots.map((slot, index) => <View key={slot.key} style={formStyles.panel}>
       <Field label="ISA Slot Name" value={slot.label} maxLength={100} editable={!busy}
@@ -152,7 +179,7 @@ function SchemeEditor({ scheme, maximum, save, onCancel, busy, error }: {
       </Options>
     </View>)}
     <Option label="Add ISA Slot" selected={false} onPress={() => {
-      if (!busy) setDraft({ ...draft, slots: [...slots, makeSlot(slots.length)] });
+      if (!busy) setDraft({ ...draft, slots: [...slots, makeSlot(slots)] });
     }} />
     {!countValid && <FormMessage error message={isaCents === 0 ? 'Remove ISA slots for a SEA-only scheme.'
       : 'Add ISA slots and choose a K between one and the number of slots.'} />}
@@ -163,37 +190,22 @@ function SchemeEditor({ scheme, maximum, save, onCancel, busy, error }: {
   </View>;
 }
 
-function ScoreField({ label, maximum, score, save }: {
-  label: string; maximum: number; score: number | null; save: (score: number | null) => Promise<void>;
-}) {
-  const [draft, setDraft] = useState(score?.toString() ?? '');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  useEffect(() => { setDraft(score?.toString() ?? ''); }, [score]);
-  const value = draft.trim() ? toCents(draft) / 100 : null;
-  const valid = value === null || (Number.isFinite(value) && value <= maximum);
-  return <View style={{ gap: spacing.xs }}>
-    <Field label={`${label} (/${maximum})`} placeholder="Pending" value={draft} keyboardType="decimal-pad"
-      editable={!busy} onChangeText={(text) => { setError(''); setDraft(text); }} />
-    {draft !== (score?.toString() ?? '') && <Submit label="Save Score" disabled={!valid || busy} onPress={() => {
-      setBusy(true);
-      setError('');
-      void save(value).catch((failure) => setError(errorMessage(failure))).finally(() => setBusy(false));
-    }} />}
-    {!valid && <FormMessage error message={`Enter 0–${maximum} with up to two decimal places.`} />}
-    {error ? <FormMessage error message={error} /> : null}
-  </View>;
-}
-
 export function SubjectMarks({ subject, canManage, studentId, roster }: {
   subject: Subject; canManage: boolean; studentId: string; roster: RosterEntry[];
 }) {
   const [track, setTrack] = useState<AssessmentTrack>('theory');
+  const [section, setSection] = useState<'structure' | 'scores'>('structure');
+  const [entryMode, setEntryMode] = useState<'student' | 'assessment'>('student');
+  const [selectedStudent, setSelectedStudent] = useState('');
+  const [selectedAssessment, setSelectedAssessment] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [schemeError, setSchemeError] = useState('');
   const [overrides, setOverrides] = useState<Record<string, number | null>>({});
-  const [pending, setPending] = useState(0);
+  const [pending, setPending] = useState(false);
+  const [draftScores, setDraftScores] = useState<Record<string, string>>({});
+  const [scoreError, setScoreError] = useState('');
   const load = useCallback(async (signal: AbortSignal) => {
     const configs = rows(await supabase.from('subject_assessment_configs').select('*').eq('subject_id', subject.id).abortSignal(signal));
     const schemes = await Promise.all(configs.map(async (config): Promise<Scheme> => {
@@ -236,8 +248,13 @@ export function SubjectMarks({ subject, canManage, studentId, roster }: {
     return Object.hasOwn(overrides, key) ? overrides[key] : saved.get(key) ?? null;
   };
   const schemeFor = (item: AssessmentTrack) => data?.schemes.find(({ config }) => config.track === item);
-  const schemeMatches = (item: AssessmentTrack, scheme: Scheme) =>
-    Math.round((scheme.config.sea_max_marks + scheme.config.isa_max_marks) * 100) === maximumFor(item) * 100;
+  const schemeMatches = (item: AssessmentTrack, scheme: Scheme) => {
+    const { config, slots } = scheme;
+    const isa = Math.round(config.isa_max_marks * 100);
+    const { lowest, highest } = countedMaxima(slots.map((slot) => Math.round(slot.slot_max_marks * 100)), config.isa_best_k);
+    return isa + Math.round(config.sea_max_marks * 100) === maximumFor(item) * 100 &&
+      lowest === isa && highest === isa;
+  };
   const overall = (id: string) => {
     const grades = tracks.map((item) => {
       const scheme = schemeFor(item);
@@ -271,32 +288,113 @@ export function SubjectMarks({ subject, canManage, studentId, roster }: {
     }
   }
 
-  async function saveScore(config: AssessmentConfig, id: string, part: string | null, score: number | null) {
-    const key = scoreKey(config.id, id, part);
-    const previous = getScore(config.id, id, part);
-    setPending((count) => count + 1);
-    setOverrides((values) => ({ ...values, [key]: score }));
+  const sortedRoster = [...roster].sort((a, b) =>
+    Number(!a.rollNumber?.trim()) - Number(!b.rollNumber?.trim()) ||
+    (a.rollNumber ?? '').localeCompare(b.rollNumber ?? '', undefined, { numeric: true, sensitivity: 'base' }) ||
+    a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const activeScheme = schemeFor(activeTrack);
+  const chosenSlot = activeScheme?.slots.find(({ id }) => id === selectedAssessment);
+  const pickedStudent = sortedRoster.find(({ id }) => id === selectedStudent);
+  const gradeFor = (scheme: Scheme, id: string) =>
+    calculateGrade(scheme, (part) => getScore(scheme.config.id, id, part));
+
+  function targetsFor(scheme: Scheme, student: string, filter?: string | null): ScoreTarget[] {
+    const { config, slots } = scheme;
+    const targets: ScoreTarget[] = slots.filter((slot) => filter === undefined || filter === slot.id).flatMap((slot) =>
+      slot.parts.map((part) => ({
+        config, student, part: part.id, maximum: part.max_marks, label: `${slot.label} · ${part.label}`,
+      })));
+    if ((filter === undefined || filter === null) && config.sea_max_marks > 0) {
+      targets.push({ config, student, part: null, maximum: config.sea_max_marks, label: 'SEA' });
+    }
+    return targets;
+  }
+
+  const activeSchemes = tracks.flatMap((item) => {
+    const scheme = schemeFor(item);
+    return scheme ? [scheme] : [];
+  });
+  const assessmentFilter = chosenSlot?.id ?? null;
+  const visibleTargets = entryMode === 'student'
+    ? pickedStudent ? activeSchemes.flatMap((scheme) => targetsFor(scheme, pickedStudent.id)) : []
+    : activeScheme ? sortedRoster.flatMap(({ id }) => targetsFor(activeScheme, id, assessmentFilter)) : [];
+  const changedTargets = visibleTargets.flatMap((target) => {
+    const key = scoreKey(target.config.id, target.student, target.part);
+    if (!Object.hasOwn(draftScores, key)) return [];
+    const text = draftScores[key];
+    const score = text.trim() ? toCents(text) / 100 : null;
+    return score !== getScore(target.config.id, target.student, target.part) ? [{ target, key, score }] : [];
+  });
+  const invalidScores = changedTargets.some(({ target, score }) => score !== null && (!Number.isFinite(score) || score > target.maximum));
+
+  async function saveScores() {
+    if (pending || invalidScores || !changedTargets.length) return;
+    setPending(true);
+    setScoreError('');
+    const previous = Object.fromEntries(changedTargets.map(({ target, key }) =>
+      [key, getScore(target.config.id, target.student, target.part)]));
+    setOverrides((values) => ({ ...values, ...Object.fromEntries(changedTargets.map(({ key, score }) => [key, score])) }));
     try {
-      const { error: failure } = await supabase.rpc('save_subject_mark', {
-        p_config_id: config.id, p_revision: config.revision, p_student_id: id, p_subdivision_id: part, p_score: score,
+      const { error: failure } = await supabase.rpc('save_subject_marks', {
+        p_subject_id: subject.id,
+        p_entries: changedTargets.map(({ target, score }) => ({
+          config_id: target.config.id, revision: target.config.revision, student_id: target.student,
+          subdivision_id: target.part, score,
+        })),
       });
       if (failure) throw failure;
+      setDraftScores((values) => {
+        const remaining = { ...values };
+        for (const { key } of changedTargets) delete remaining[key];
+        return remaining;
+      });
     } catch (failure) {
-      setOverrides((values) => ({ ...values, [key]: previous }));
-      throw failure;
+      setOverrides((values) => ({ ...values, ...previous }));
+      setScoreError(errorMessage(failure));
     } finally {
-      setPending((count) => count - 1);
+      setPending(false);
     }
   }
 
+  function renderScore(target: ScoreTarget) {
+    const { config, student, part, maximum, label } = target;
+    const key = scoreKey(config.id, student, part);
+    const text = draftScores[key] ?? getScore(config.id, student, part)?.toString() ?? '';
+    const value = text.trim() ? toCents(text) / 100 : null;
+    return <View key={key} style={{ gap: spacing.xs }}>
+      <Field label={`${label} (/${maximum})`} placeholder="Pending" value={text} keyboardType="decimal-pad"
+        editable={!pending} onChangeText={(next) => setDraftScores((current) => ({ ...current, [key]: next }))} />
+      {value !== null && (!Number.isFinite(value) || value > maximum) &&
+        <FormMessage error message={`Enter 0–${maximum} with up to two decimal places.`} />}
+    </View>;
+  }
+
+  const rosterLabel = ({ rollNumber, name }: RosterEntry) => `${rollNumber?.trim() || 'No roll number'} · ${name}`;
+  const searchTerm = search.trim().toLowerCase();
+  const matchingStudents = sortedRoster.filter((student) =>
+    `${student.rollNumber ?? ''} ${student.name}`.toLowerCase().includes(searchTerm));
+  const schemeErrorMessage = 'This scheme needs an update to match the track maximum and exact ISA totals.';
+  const showTrackSwitcher = tracks.length > 1 && !(canManage && section === 'scores' && entryMode === 'student');
   return <>
-    {tracks.length > 1 && <View style={formStyles.panel}>
-      <Text style={formStyles.subheading}>Overall Subject Summary</Text>
-      <Text style={formStyles.body}>{tracks.map((item) => `${trackLabels[item]} ${maximumFor(item)}M`).join(' + ')} = {totalMax} Marks</Text>
-      {!canManage && <Text style={formStyles.body}>{overall(studentId)}</Text>}
-    </View>}
+    <Options label="Marks">
+      <Option label="Structure" selected={section === 'structure'} onPress={() => { if (!saving && !pending) setSection('structure'); }} />
+      <Option label={canManage ? 'Students' : 'Marks Scored'} selected={section === 'scores'}
+        onPress={() => { if (!saving && !pending) setSection('scores'); }} />
+    </Options>
+    {canManage && section === 'scores' && <Options label="Entry Mode">
+      <Option label="Select Student" selected={entryMode === 'student'} onPress={() => { if (!pending) setEntryMode('student'); }} />
+      <Option label="By ISA / SEA" selected={entryMode === 'assessment'} onPress={() => { if (!pending) setEntryMode('assessment'); }} />
+    </Options>}
+    {showTrackSwitcher && <Options label="Assessment Track">
+      {tracks.map((item) => <Option key={item} label={`${trackLabels[item]} (${maximumFor(item)}M)`}
+        selected={activeTrack === item} onPress={() => {
+          if (saving || pending || editing) return;
+          setTrack(item);
+          setSelectedAssessment(null);
+        }} />)}
+    </Options>}
     <Option label="Reload Marks" selected={false} onPress={() => {
-      if (pending || saving) return;
+    if (pending || saving || editing) return;
       setEditing(false);
       setSchemeError('');
       setOverrides({});
@@ -304,67 +402,116 @@ export function SubjectMarks({ subject, canManage, studentId, roster }: {
     }} />
     {loading && <FormMessage message="Loading marks…" />}
     {error ? <FormMessage error message={error} /> : null}
-    {canManage && tracks.length > 1 && <Options label="Assessment Track">
-      {tracks.map((item) => <Option key={item} label={`${trackLabels[item]} Marks (${maximumFor(item)}M)`}
-        selected={activeTrack === item} onPress={() => {
-          if (!saving && !editing) setTrack(item);
-        }} />)}
-    </Options>}
-    {data && (canManage ? [activeTrack] : tracks).map((item) => {
-      const scheme = schemeFor(item);
-      const mismatch = scheme && !schemeMatches(item, scheme);
-      const entries = canManage ? roster : [{ id: studentId, name: 'Your Scorecard' }];
-      return <View style={formStyles.panel} key={item}>
-        <Text style={formStyles.subheading}>{trackLabels[item]} Marks ({maximumFor(item)}M)</Text>
-        {mismatch && <FormMessage message="Classroom credits changed. The assessment scheme needs updated maxima." />}
-        {canManage && !editing && <Submit label={scheme ? 'Edit Assessment Scheme' : 'Configure Assessments'}
-          disabled={Boolean(pending)} onPress={() => { setSchemeError(''); setEditing(true); }} />}
-        {canManage && editing && <SchemeEditor scheme={scheme} maximum={maximumFor(item)} busy={saving}
-          error={schemeError} onCancel={() => setEditing(false)} save={(draft) => void saveScheme(item, scheme, draft)} />}
-        {!scheme && !canManage && <FormMessage message="Assessments have not been configured yet." />}
-        {scheme && !editing && (canManage || !mismatch) && <>
-          <Text style={formStyles.body}>
-            {scheme.config.isa_rule_type === 'sum_all' ? 'Sum All' : `Best ${scheme.config.isa_best_k} of ${scheme.config.isa_total_n}`}
-            {' · '}ISA /{scheme.config.isa_max_marks} · SEA /{scheme.config.sea_max_marks}
-          </Text>
-          {scheme.config.isa_best_k > 0 && <Text style={formStyles.body}>
-            Counted slot scores are scaled to the ISA maximum.
-          </Text>}
-          {!entries.length && <FormMessage message="No enrolled students yet." />}
-          {entries.map(({ id, name }) => {
-            const { config } = scheme;
-            const grade = calculateGrade(scheme, (part) => getScore(config.id, id, part));
-            const renderScore = (label: string, max: number, score: number | null, part: string | null) =>
-              canManage ? <ScoreField key={`${config.revision}:${part ?? 'sea'}`} label={label} maximum={max} score={score}
-                save={(value) => saveScore(config, id, part, value)} />
-                : <Text key={part ?? 'sea'} style={formStyles.body}>{label} · {score ?? 'Pending'} / {max}</Text>;
-            return <View key={id} style={formStyles.panel}>
-              <Text style={formStyles.subheading}>{name}</Text>
-              {canManage && tracks.length > 1 && <Text style={formStyles.body}>Overall · {overall(id)}</Text>}
-              {grade.slots.map((slot) => {
-                const counted = grade.selected.has(slot.id);
-                const dropped = slot.complete && !counted;
-                return <View key={slot.id} style={{ gap: spacing.sm, padding: spacing.sm,
-                  backgroundColor: dropped ? colors.bgSurface : undefined }}>
-                  <Text style={[formStyles.subheading, dropped && { color: colors.inkSecondary }]}>
-                    {slot.label} · {slot.score / 100} / {slot.slot_max_marks}
-                  </Text>
-                  <Text style={[formStyles.body, { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: spacing.sm,
-                    backgroundColor: colors.bgSurface, color: counted ? colors.brandPrimary : colors.inkSecondary }]}>
-                    {counted ? (grade.provisional ? 'Currently counts' : 'Counted')
-                    : dropped ? 'Dropped' : 'Incomplete'}</Text>
-                  {slot.parts.map((part) => renderScore(part.label, part.max_marks, part.score, part.id))}
-                </View>;
-              })}
-              {renderScore('SEA', config.sea_max_marks, grade.sea, null)}
-              {!mismatch && <Text style={formStyles.subheading}>
-                ISA {grade.isa ?? 'Pending'} + SEA {grade.sea ?? 'Pending'} = {grade.total ?? 'Pending'} / {maximumFor(item)}
-                {grade.total !== null && grade.provisional ? ' (provisional)' : ''}
+    {data && section === 'structure' && <View style={formStyles.panel}>
+      <Text style={formStyles.subheading}>{subject.course_type === 'theory_lab' ? 'Theory + Lab' : trackLabels[activeTrack]}</Text>
+      <Text style={formStyles.body}>1 credit = {MARKS_PER_CREDIT} marks</Text>
+      <Text style={formStyles.body}>{tracks.map((item) =>
+        `${subject[`${item}_credits`]} ${trackLabels[item]} (${maximumFor(item)}M)`).join(' + ')} = {totalMax} Marks</Text>
+      <Text style={formStyles.subheading}>{trackLabels[activeTrack]} Structure</Text>
+      {activeScheme && !schemeMatches(activeTrack, activeScheme) && <FormMessage error message={schemeErrorMessage} />}
+      {canManage && !editing && <Submit label={activeScheme ? 'Edit Assessment Scheme' : 'Configure Assessments'}
+        onPress={() => { setSchemeError(''); setEditing(true); }} />}
+      {canManage && editing && <SchemeEditor key={activeTrack} scheme={activeScheme} maximum={maximumFor(activeTrack)}
+        busy={saving} error={schemeError} onCancel={() => setEditing(false)}
+        save={(draft) => void saveScheme(activeTrack, activeScheme, draft)} />}
+      {!activeScheme && !canManage && <FormMessage message="Assessments have not been configured yet." />}
+      {activeScheme && !editing && <>
+        <Text style={formStyles.body}>ISA {activeScheme.config.isa_max_marks}M · SEA {activeScheme.config.sea_max_marks}M</Text>
+        <Text style={formStyles.body}>{activeScheme.config.isa_rule_type === 'sum_all'
+          ? `Sum All (${activeScheme.config.isa_total_n} of ${activeScheme.config.isa_total_n})`
+          : `Best ${activeScheme.config.isa_best_k} of ${activeScheme.config.isa_total_n}`}</Text>
+        {activeScheme.slots.map((slot) => <View key={slot.id} style={formStyles.panel}>
+          <Text style={formStyles.subheading}>{slot.label} · {slot.slot_max_marks}M</Text>
+          {slot.parts.map((part) => <Text key={part.id} style={formStyles.body}>{part.label} · {part.max_marks}M</Text>)}
+        </View>)}
+      </>}
+    </View>}
+    {data && section === 'scores' && !canManage && <>
+      <View style={formStyles.panel}>
+        <Text style={formStyles.subheading}>Overall Subject Total</Text>
+        <Text style={formStyles.body}>{overall(studentId)}</Text>
+        {tracks.length > 1 && tracks.map((item) => {
+          const scheme = schemeFor(item);
+          const grade = scheme && schemeMatches(item, scheme) ? gradeFor(scheme, studentId) : null;
+          return <Text key={item} style={formStyles.body}>
+            {trackLabels[item]} subtotal · {grade?.total ?? 'Pending'} / {maximumFor(item)}
+            {grade?.total != null && grade.provisional ? ' (provisional)' : ''}
+          </Text>;
+        })}
+      </View>
+      {!activeScheme ? <FormMessage message="Assessments have not been configured yet." /> : (() => {
+        const grade = gradeFor(activeScheme, studentId);
+        const valid = schemeMatches(activeTrack, activeScheme);
+        return <View style={formStyles.panel}>
+          <Text style={formStyles.subheading}>{trackLabels[activeTrack]} Scorecard</Text>
+          {!valid && <FormMessage message={schemeErrorMessage} />}
+          {grade.slots.map((slot) => {
+            const counted = grade.selected.has(slot.id);
+            return <View key={slot.id} style={formStyles.panel}>
+              <Text style={formStyles.subheading}>{slot.label} · {slot.score / 100} / {slot.slot_max_marks}</Text>
+              {valid && <Text style={[formStyles.body, { alignSelf: 'flex-start', borderRadius: 999, padding: spacing.xs,
+                backgroundColor: colors.bgSurface, color: counted ? colors.brandPrimary : colors.inkSecondary }]}>
+                {counted ? (grade.provisional ? 'Currently counts' : 'Counted') : slot.complete ? 'Dropped' : 'Incomplete'}
               </Text>}
+              {slot.parts.map((part) => <Text key={part.id} style={formStyles.body}>
+                {part.label} · {part.score ?? 'Pending'} / {part.max_marks}
+              </Text>)}
             </View>;
           })}
-        </>}
-      </View>;
-    })}
+          <Text style={formStyles.body}>SEA · {grade.sea ?? 'Pending'} / {activeScheme.config.sea_max_marks}</Text>
+          {valid && <Text style={formStyles.subheading}>
+            ISA {grade.isa ?? 'Pending'} + SEA {grade.sea ?? 'Pending'} = {grade.total ?? 'Pending'} / {maximumFor(activeTrack)}
+            {grade.total !== null && grade.provisional ? ' (provisional)' : ''}
+          </Text>}
+        </View>;
+      })()}
+    </>}
+    {data && section === 'scores' && canManage && <View style={formStyles.panel}>
+      {!sortedRoster.length && <FormMessage message="No enrolled students yet." />}
+      {entryMode === 'student' && (pickedStudent ? <>
+        <Option label="Back to Student List" selected={false} onPress={() => { if (!pending) setSelectedStudent(''); }} />
+        <Text style={formStyles.subheading}>{rosterLabel(pickedStudent)}</Text>
+        <Text style={formStyles.body}>Overall · {overall(pickedStudent.id)}</Text>
+        {tracks.map((item) => {
+          const scheme = schemeFor(item);
+          return <View key={item} style={formStyles.panel}>
+            <Text style={formStyles.subheading}>{trackLabels[item]} · {maximumFor(item)}M</Text>
+            {!scheme ? <FormMessage message="Configure this track in Structure first." /> : <>
+              {!schemeMatches(item, scheme) && <FormMessage message={schemeErrorMessage} />}
+              {targetsFor(scheme, pickedStudent.id).map(renderScore)}
+            </>}
+          </View>;
+        })}
+      </> : <>
+        <Field label="Search by Roll Number or Name" value={search} onChangeText={setSearch} />
+        {searchTerm && !matchingStudents.length ? <FormMessage message="No students match your search." /> : null}
+        {matchingStudents.map((student) => {
+            const targets = activeSchemes.flatMap((scheme) => targetsFor(scheme, student.id));
+            const entered = targets.filter(({ config, part }) => getScore(config.id, student.id, part) !== null).length;
+            return <View key={student.id} style={formStyles.panel}>
+              <Option label={rosterLabel(student)} selected={false} onPress={() => setSelectedStudent(student.id)} />
+              <Text style={[formStyles.body, { alignSelf: 'flex-start', borderRadius: 999,
+                backgroundColor: colors.bgSurface, padding: spacing.xs }]}>{entered} / {targets.length} marks entered</Text>
+            </View>;
+          })}
+      </>)}
+      {entryMode === 'assessment' && (activeScheme ? <>
+        {!schemeMatches(activeTrack, activeScheme) && <FormMessage message={schemeErrorMessage} />}
+        <Options label="Assessment">
+          {activeScheme.slots.map((slot) => <Option key={slot.id} label={slot.label}
+            selected={assessmentFilter === slot.id} onPress={() => { if (!pending) setSelectedAssessment(slot.id); }} />)}
+          <Option label="SEA" selected={assessmentFilter === null} onPress={() => { if (!pending) setSelectedAssessment(null); }} />
+        </Options>
+        {assessmentFilter === null && activeScheme.config.sea_max_marks === 0
+          ? <FormMessage message="SEA has a maximum of 0 marks for this track." />
+          : sortedRoster.map((student) => <View key={student.id} style={formStyles.panel}>
+            <Text style={formStyles.subheading}>{rosterLabel(student)}</Text>
+            {targetsFor(activeScheme, student.id, assessmentFilter).map(renderScore)}
+          </View>)}
+      </> : <FormMessage message="Configure this track in Structure first." />)}
+      {scoreError ? <FormMessage error message={scoreError} /> : null}
+      {visibleTargets.length > 0 && <Submit label={pending ? 'Saving…' : 'Save Marks'}
+        disabled={pending || invalidScores || !changedTargets.length} onPress={() => void saveScores()} />}
+    </View>}
   </>;
 }

@@ -1063,6 +1063,7 @@ export default function SubjectHub() {
           canManage={isOwner} studentId={profile.id}
           roster={data.enrollments.map(({ student_id }) => ({
             id: student_id, name: peopleMap.get(student_id) ?? student_id,
+            rollNumber: personProfilesMap.get(student_id)?.roll_number,
           }))} />}
 
         {/* Tab 1: All Stream (Combined view with Composer for Teacher) */}

@@ -255,6 +255,13 @@ export type Database = {
           p_subdivision_id: string | null; p_score: number | null };
         Returns: undefined;
       };
+      save_subject_marks: {
+        Args: { p_subject_id: string; p_entries: {
+          config_id: string; revision: number; student_id: string;
+          subdivision_id: string | null; score: number | null;
+        }[] };
+        Returns: undefined;
+      };
     };
     Enums: { user_role: UserRole };
     CompositeTypes: Record<never, never>;
