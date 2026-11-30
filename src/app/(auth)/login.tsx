@@ -25,7 +25,16 @@ export default function Login() {
   const [showValidation, setShowValidation] = useState(false);
   const pending = useRef(false);
 
-  const emailError = /^\S+@\S+\.\S+$/.test(email.trim()) ? '' : 'Enter a valid email address.';
+  const trimmedEmail = email.trim().toLowerCase();
+  const emailFormatValid = /^\S+@\S+\.\S+$/.test(trimmedEmail);
+  const emailDomainValid = trimmedEmail.endsWith('@unigoa.ac.in');
+  const emailError = !trimmedEmail
+    ? 'Enter your institutional email address.'
+    : !emailFormatValid
+    ? 'Enter a valid email format (e.g. name@unigoa.ac.in).'
+    : !emailDomainValid
+    ? 'Access restricted: Only Goa University email addresses ending with @unigoa.ac.in are permitted.'
+    : '';
   const passwordError = password ? '' : 'Enter your password.';
 
   async function signIn() {
@@ -55,8 +64,17 @@ export default function Login() {
         <Option label="Admin" selected={role === 'admin'} onPress={() => setRole('admin')} />
       </Options>
       <FormMessage message={roleHints[role]} />
-      <Field label="Email" error={showValidation ? emailError : undefined} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email"
-        keyboardType="email-address" editable={!busy} />
+      <Field
+        label="Institutional Email (@unigoa.ac.in)"
+        error={showValidation ? emailError : undefined}
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        autoComplete="email"
+        placeholder="yourname@unigoa.ac.in"
+        keyboardType="email-address"
+        editable={!busy}
+      />
       <Field label="Password" error={showValidation ? passwordError : undefined} value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password"
         onSubmitEditing={signIn} editable={!busy} />
       <Submit label={busy ? 'Please wait…' : 'Sign in'} onPress={signIn} disabled={busy} />

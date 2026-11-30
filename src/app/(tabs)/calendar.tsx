@@ -116,6 +116,14 @@ export default function Calendar() {
 
   return (
     <CampusScreen title="Calendar">
+      <View style={[formStyles.panel, { paddingVertical: 8 }]}>
+        <View style={[cardStyles.line, { justifyContent: 'space-between' }]}>
+          <Text style={formStyles.label}>Weekly Academic Schedule</Text>
+          <Link href="/timetable/index" style={formStyles.link}>
+            View Day-Wise Timetables →
+          </Link>
+        </View>
+      </View>
       <Options label="Show">
         <Option label="My Calendar (Auto-Synced)" selected={!savedOnly} onPress={() => setSavedOnly(false)} />
         <Option label="My Saved Deadlines" selected={savedOnly} onPress={() => setSavedOnly(true)} />

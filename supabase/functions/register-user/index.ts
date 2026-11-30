@@ -26,13 +26,16 @@ Deno.serve(async (request) => {
   const { email, password, full_name } = body;
   const accountType = typeof body.account_type === 'string' ? body.account_type : 'student';
 
+  const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+
   if (
-    typeof email !== 'string' || email.trim().length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())
+    typeof email !== 'string' || cleanEmail.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)
+    || !cleanEmail.endsWith('@unigoa.ac.in')
     || typeof password !== 'string' || password.length < 8 || new TextEncoder().encode(password).length > 72
     || typeof full_name !== 'string' || !full_name.trim() || full_name.trim().length > 160
     || !['student', 'faculty', 'office_staff', 'admin'].includes(accountType)
   ) {
-    return json({ error: 'Check your name, email, password, and role.' }, 400);
+    return json({ error: 'Check your details. Only university email addresses ending with @unigoa.ac.in are allowed.' }, 400);
   }
 
   const url = Deno.env.get('SUPABASE_URL');
@@ -45,7 +48,7 @@ Deno.serve(async (request) => {
 
   try {
     if (accountType === 'student') {
-      const { course_id, year } = body;
+      const { course_id, year, roll_number } = body;
       if (typeof course_id !== 'string' || !uuid.test(course_id)
         || typeof year !== 'number' || !Number.isInteger(year) || year < 1 || year > 5) {
         return json({ error: 'Select a valid course and year.' }, 400);
@@ -79,6 +82,7 @@ Deno.serve(async (request) => {
           course_id: course.id,
           year,
           semester,
+          roll_number: typeof roll_number === 'string' ? roll_number.trim() : null,
         },
       });
 

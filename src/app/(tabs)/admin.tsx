@@ -1,6 +1,6 @@
 import { Link } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Platform, Text, View } from 'react-native';
 import { AnnouncementCard, styles } from '../../components/announcements/AnnouncementCard';
 import { ConflictAlertBanner } from '../../components/announcements/ConflictAlertBanner';
 import { SkeletonCards } from '../../components/ui/Skeleton';
@@ -17,22 +17,22 @@ const grantLabels: Record<string, string> = {
   faculty: 'Faculty', dept_coordinator: 'Department Coordinator', office_staff: 'Office Staff', admin: 'Administrator',
 };
 const statuses = ['current', 'updated', 'expired', 'archived'] as const;
-const live = ['profiles', 'announcements', 'student_queries', 'role_requests', 'subject_posts'] as const;
+const live = ['profiles', 'announcements', 'student_queries', 'role_requests', 'subject_posts', 'student_reports'] as const;
 
 export default function Admin() {
   const { profile } = useAuth();
   const admin = profile?.role === 'admin';
   const [search, setSearch] = useState('');
   const [noticeSearch, setNoticeSearch] = useState('');
-  const [section, setSection] = useState<'users' | 'notices' | 'feed_supervisor'>('feed_supervisor');
+  const [section, setSection] = useState<'feed_supervisor' | 'users' | 'reports' | 'notices'>('feed_supervisor');
   const [feedFilter, setFeedFilter] = useState<'all' | 'general' | 'faculty' | 'staff' | 'courses'>('all');
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const load = useCallback(async (signal: AbortSignal) => {
     if (!admin) return null;
-    const [users, notices, subjectPosts, subjects, reference, open, requests, departments] = await Promise.all([
-      allRows((from, to) => supabase.from('profiles').select('id, full_name, email, role, is_verified')
+    const [users, notices, subjectPosts, subjects, reference, open, requests, departments, reports] = await Promise.all([
+      allRows((from, to) => supabase.from('profiles').select('id, full_name, email, role, is_verified, course_id, semester, year, institutional_id, roll_number')
         .order('full_name').order('id').range(from, to).abortSignal(signal)),
       noticeList(signal),
       subjectPostsList(signal),
@@ -43,12 +43,15 @@ export default function Admin() {
       allRows((from, to) => supabase.from('role_requests').select('*').eq('status', 'pending')
         .order('created_at').order('id').range(from, to).abortSignal(signal)),
       supabase.from('departments').select('id, name').abortSignal(signal),
+      allRows((from, to) => supabase.from('student_reports').select('*')
+        .order('created_at', { ascending: false }).order('id').range(from, to).abortSignal(signal)),
     ]);
     if (open.error) throw open.error;
     const applicants = new Map(users.map((user) => [user.id, user]));
     const departmentNames = new Map(rows(departments).map(({ id, name }) => [id, name]));
     return {
       users, notices, subjectPosts, subjects, courses: reference.courses, open: open.count ?? 0,
+      reports,
       requests: requests.map((request) => ({
         ...request, applicant: applicants.get(request.user_id), department: departmentNames.get(request.department_id),
       })),
@@ -82,6 +85,57 @@ export default function Admin() {
     finally { refresh(); setBusy(false); }
   }
 
+  async function removeStudent(student: Pick<Profile, 'id' | 'full_name' | 'email'>) {
+    if (busy || !admin) return;
+    const executeDelete = async () => {
+      setBusy(true);
+      setMessage('');
+      try {
+        const { error: delError } = await supabase.from('profiles').delete().eq('id', student.id);
+        if (delError) throw delError;
+        setMessage(`Student ${student.full_name} (${student.email}) has been removed.`);
+      } catch (failure) {
+        setMessage(errorMessage(failure));
+      } finally {
+        refresh();
+        setBusy(false);
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm(`Remove student ${student.full_name} (${student.email})? This action deletes fake accounts or dropped out students.`)) {
+        void executeDelete();
+      }
+    } else {
+      Alert.alert(
+        'Remove Student Account',
+        `Are you sure you want to remove ${student.full_name}? This permanently removes fake accounts or dropouts.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Remove', style: 'destructive', onPress: () => void executeDelete() },
+        ],
+      );
+    }
+  }
+
+  async function resolveReport(reportId: string, status: 'reviewed' | 'dismissed' | 'action_taken', notes: string) {
+    if (busy || !admin) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      const { error: updateError } = await supabase.from('student_reports')
+        .update({ status, action_notes: notes.trim() || null, updated_at: new Date().toISOString() })
+        .eq('id', reportId);
+      if (updateError) throw updateError;
+      setMessage(`Report marked as ${status.replace('_', ' ')}.`);
+    } catch (failure) {
+      setMessage(errorMessage(failure));
+    } finally {
+      refresh();
+      setBusy(false);
+    }
+  }
+
   if (!admin) return <CampusScreen title="Admin"><FormMessage message="Administrator access required." /></CampusScreen>;
   const users = data?.users.filter(({ full_name, email }) => (full_name + ' ' + email).toLowerCase().includes(search.trim().toLowerCase()));
   const notices = data?.notices.filter(({ title, body }) => (title + ' ' + body).toLowerCase().includes(noticeSearch.trim().toLowerCase()));
@@ -108,20 +162,29 @@ export default function Admin() {
           </View>
         </View>)}
         <View style={formStyles.panel}>
-          <Text style={formStyles.subheading}>Campus statistics</Text>
-          <Text style={formStyles.label}>Users by role</Text>
+          <Text style={formStyles.subheading}>Campus Enrollment Statistics</Text>
+          <Text style={formStyles.label}>Enrolled Students per Course</Text>
+          <View style={styles.line}>
+            {data.courses.map((course) => {
+              const count = data.users.filter((u) => u.role === 'student' && u.course_id === course.id).length;
+              return (
+                <Text key={course.id} style={styles.pill}>
+                  {course.name} · {count} enrolled
+                </Text>
+              );
+            })}
+          </View>
+
+          <Text style={[formStyles.label, { marginTop: 8 }]}>Users by role</Text>
           <View style={styles.line}>{roles.map((role) => <Text key={role} style={styles.pill}>
             {role.replace('_', ' ')} · {data.users.filter((user) => user.role === role).length}
           </Text>)}</View>
-          <Text style={formStyles.label}>Notices by status</Text>
-          <View style={styles.line}>{statuses.map((status) => <Text key={status} style={styles.pill}>
-            {status} · {data.notices.filter((notice) => notice.status === status).length}
-          </Text>)}</View>
-          <Text style={styles.meta}>{data.open} open queries</Text>
+          <Text style={styles.meta}>{data.open} open queries · {data.reports?.filter((r) => r.status === 'pending').length ?? 0} pending faculty student reports</Text>
         </View>
         <Options label="Manage">
           <Option label="Feed Supervisor" selected={section === 'feed_supervisor'} onPress={() => setSection('feed_supervisor')} />
-          <Option label="Users & roles" selected={section === 'users'} onPress={() => setSection('users')} />
+          <Option label="Users & Students" selected={section === 'users'} onPress={() => setSection('users')} />
+          <Option label={`Faculty Reports (${data.reports?.filter((r) => r.status === 'pending').length ?? 0})`} selected={section === 'reports'} onPress={() => setSection('reports')} />
           <Option label="Notices & conflicts" selected={section === 'notices'} onPress={() => setSection('notices')} />
         </Options>
 
@@ -235,39 +298,111 @@ export default function Admin() {
           </View>
         ) : null}
         {section === 'users' ? <>
-          <Field label="Find a user" value={search} onChangeText={setSearch} />
+          <Field label="Find a student or staff member" placeholder="Search by name, institutional ID, or email" value={search} onChangeText={setSearch} />
           {!users?.length && <FormMessage message="No matching users." />}
-          {users?.map((user) => <View key={user.id} style={formStyles.panel}>
-            <Text style={formStyles.label}>{user.full_name}</Text>
-            <Text style={formStyles.body}>{user.email} · {user.is_verified ? 'Verified' : 'Pending verification'}</Text>
-            <RoleManager user={user} busy={busy} save={(role) =>
-              void update(user, {
-                role,
-                is_verified: role === 'student' || role === 'admin' ||
-                  (user.role !== 'student' && user.role !== 'admin' && user.is_verified),
-              })} />
-            {user.role !== 'student' &&
-              <Submit label={user.is_verified ? 'Revoke publishing approval' : 'Approve publisher'}
-                onPress={() => void update(user, { is_verified: !user.is_verified })} disabled={busy} />}
-          </View>)}
-        </> : <>
-          <ConflictAlertBanner conflicts={detectConflicts(data.notices, data.subjectPosts, data.subjects, data.courses)} />
-          <Field label="Find notices by title or text" value={noticeSearch} onChangeText={setNoticeSearch} />
-          {!notices?.length && <FormMessage message="No matching notices." />}
-          {notices?.map((notice) => <View key={notice.id} style={{ gap: 8 }}>
-            <AnnouncementCard notice={notice} />
-            <View style={styles.line}>
-              <Link href={{ pathname: '/announcement/editor', params: { id: notice.id } }} style={formStyles.link}>Edit notice</Link>
-              {notice.status !== 'archived' && (['expired', 'archived'] as const).filter((status) => notice.status !== status)
-                .map((status) => <Submit key={status} label={status === 'expired' ? 'Mark Expired' : 'Archive'} disabled={busy}
-                  onPress={() => {
-                    setBusy(true); setMessage('');
-                    void changeNoticeStatus(notice, status).catch((failure) => setMessage(errorMessage(failure)))
-                      .finally(() => { refresh(); setBusy(false); });
-                  }} />)}
+          {users?.map((user) => (
+            <View key={user.id} style={formStyles.panel}>
+              <View style={styles.line}>
+                <Text style={formStyles.label}>{user.full_name}</Text>
+                {user.institutional_id ? <Text style={styles.pill}>{user.institutional_id}</Text> : null}
+                {user.roll_number ? <Text style={styles.pill}>Roll #{user.roll_number}</Text> : null}
+              </View>
+              <Text style={formStyles.body}>{user.email} · {user.is_verified ? 'Verified' : 'Pending verification'}</Text>
+
+              {user.role === 'student' ? (
+                <View style={{ marginTop: 6, gap: 4 }}>
+                  <Text style={styles.meta}>
+                    {data.courses.find((c) => c.id === user.course_id)?.name ?? 'Course Not Assigned'}
+                    {user.semester ? ` · Sem ${user.semester}` : ''}
+                  </Text>
+                  <Submit
+                    label="Remove Student (Fake / Dropped out)"
+                    disabled={busy}
+                    onPress={() => void removeStudent(user)}
+                  />
+                </View>
+              ) : (
+                <>
+                  <RoleManager user={user} busy={busy} save={(role) =>
+                    void update(user, {
+                      role,
+                      is_verified: role === 'student' || role === 'admin' ||
+                        (user.role !== 'student' && user.role !== 'admin' && user.is_verified),
+                    })} />
+                  <Submit label={user.is_verified ? 'Revoke publishing approval' : 'Approve publisher'}
+                    onPress={() => void update(user, { is_verified: !user.is_verified })} disabled={busy} />
+                </>
+              )}
             </View>
-          </View>)}
-        </>}
+          ))}
+        </> : null}
+
+        {section === 'reports' ? (
+          <View style={{ gap: 8 }}>
+            <Text style={formStyles.subheading}>Student Reports Submitted by Faculty</Text>
+            {!data.reports?.length && <FormMessage message="No student reports submitted." />}
+            {data.reports?.map((rep) => {
+              const reporter = data.users.find((u) => u.id === rep.reporter_id);
+              const student = data.users.find((u) => u.id === rep.student_id);
+              const subj = data.subjects.find((s) => s.id === rep.subject_id);
+
+              return (
+                <View key={rep.id} style={formStyles.panel}>
+                  <View style={styles.line}>
+                    <Text style={styles.pill}>{rep.status.toUpperCase()}</Text>
+                    {subj ? <Text style={styles.pill}>{subj.code}</Text> : null}
+                    <Text style={styles.meta}>{new Date(rep.created_at).toLocaleString()}</Text>
+                  </View>
+                  <Text style={formStyles.subheading}>Report Reason: {rep.reason}</Text>
+                  <Text style={formStyles.body}>Reported Student: {student?.full_name ?? 'Unknown'} ({student?.email ?? 'N/A'})</Text>
+                  <Text style={styles.meta}>Reported by Faculty: {reporter?.full_name ?? 'Faculty'} ({reporter?.email ?? 'N/A'})</Text>
+                  {rep.details ? <Text style={[formStyles.body, { fontStyle: 'italic', marginTop: 4 }]}>Details: {rep.details}</Text> : null}
+                  {rep.action_notes ? <Text style={[formStyles.body, { fontWeight: '600', marginTop: 4 }]}>Admin Action Notes: {rep.action_notes}</Text> : null}
+
+                  {rep.status === 'pending' ? (
+                    <View style={[styles.line, { marginTop: 8 }]}>
+                      {student ? (
+                        <Submit
+                          label="Remove Fake/Drop Student"
+                          disabled={busy}
+                          onPress={() => {
+                            void removeStudent(student);
+                            void resolveReport(rep.id, 'action_taken', 'Student removed from campus system');
+                          }}
+                        />
+                      ) : null}
+                      <Submit
+                        label="Dismiss Report"
+                        disabled={busy}
+                        onPress={() => void resolveReport(rep.id, 'dismissed', 'Dismissed by admin')}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
+        {section === 'notices' ? (
+          <>
+            <ConflictAlertBanner conflicts={detectConflicts(data.notices, data.subjectPosts, data.subjects, data.courses)} />
+            <Field label="Find notices by title or text" value={noticeSearch} onChangeText={setNoticeSearch} />
+            {!notices?.length && <FormMessage message="No matching notices." />}
+            {notices?.map((notice) => <View key={notice.id} style={{ gap: 8 }}>
+              <AnnouncementCard notice={notice} />
+              <View style={styles.line}>
+                <Link href={{ pathname: '/announcement/editor', params: { id: notice.id } }} style={formStyles.link}>Edit notice</Link>
+                {notice.status !== 'archived' && (['expired', 'archived'] as const).filter((status) => notice.status !== status)
+                  .map((status) => <Submit key={status} label={status === 'expired' ? 'Mark Expired' : 'Archive'} disabled={busy}
+                    onPress={() => {
+                      setBusy(true); setMessage('');
+                      void changeNoticeStatus(notice, status).catch((failure) => setMessage(errorMessage(failure)))
+                        .finally(() => { refresh(); setBusy(false); });
+                    }} />)}
+              </View>
+            </View>)}
+          </>
+        ) : null}
       </>}
     </CampusScreen>
   );

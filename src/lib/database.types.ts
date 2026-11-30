@@ -18,6 +18,8 @@ export type Profile = {
   course_id: string | null;
   year: number | null;
   semester: number | null;
+  institutional_id?: string | null;
+  roll_number?: string | null;
   notification_prefs: Record<string, boolean>;
   created_at: string;
 };
@@ -132,6 +134,36 @@ export type SubjectModerationLog = {
   created_at: string;
 };
 
+export type TimetableEntry = {
+  id: string;
+  course_id: string;
+  semester: number;
+  faculty_id: string;
+  subject_id: string | null;
+  subject_name: string;
+  classroom_id: string;
+  day_of_week: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday';
+  period_label: string;
+  start_time: string;
+  end_time: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type StudentReport = {
+  id: string;
+  reporter_id: string;
+  student_id: string;
+  subject_id: string | null;
+  reason: string;
+  details: string | null;
+  status: 'pending' | 'reviewed' | 'dismissed' | 'action_taken';
+  action_notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -155,6 +187,8 @@ export type Database = {
       subject_messages: Table<SubjectMessage>;
       subject_submissions: Table<SubjectSubmission>;
       subject_moderation_logs: Table<SubjectModerationLog>;
+      timetable_entries: Table<TimetableEntry>;
+      student_reports: Table<StudentReport>;
     };
     Views: Record<never, never>;
     Functions: {

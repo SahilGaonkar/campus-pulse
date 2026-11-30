@@ -20,6 +20,7 @@ export default function Signup() {
   const [password, setPassword] = useState('');
   const [course, setCourse] = useState('');
   const [year, setYear] = useState<number>();
+  const [rollNumber, setRollNumber] = useState('');
   const [departments, setDepartments] = useState<Department[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [catalogState, setCatalogState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -50,7 +51,16 @@ export default function Signup() {
   const selectedCourse = courses.find(({ id }) => id === course);
   const maxYears = selectedCourse ? courseMaxYears(selectedCourse.code) : 0;
 
-  const emailError = /^\S+@\S+\.\S+$/.test(email.trim()) ? '' : 'Enter a valid email address.';
+  const trimmedEmail = email.trim().toLowerCase();
+  const emailFormatValid = /^\S+@\S+\.\S+$/.test(trimmedEmail);
+  const emailDomainValid = trimmedEmail.endsWith('@unigoa.ac.in');
+  const emailError = !trimmedEmail
+    ? 'Enter your institutional email address.'
+    : !emailFormatValid
+    ? 'Enter a valid email format (e.g. name@unigoa.ac.in).'
+    : !emailDomainValid
+    ? 'Registration restricted: Only email addresses ending with @unigoa.ac.in are permitted.'
+    : '';
   const nameError = name.trim() ? '' : 'Enter your full name.';
   const passwordError = password.length >= 8 ? '' : 'Use at least eight characters.';
 
@@ -78,6 +88,7 @@ export default function Signup() {
             full_name: name.trim(),
             course_id: selectedCourse!.id,
             year,
+            roll_number: rollNumber.trim() || undefined,
           }
         : {
             ...credentials,
@@ -130,8 +141,17 @@ export default function Signup() {
         </Options>
 
         <Field label="Full name" error={showValidation ? nameError : undefined} value={name} onChangeText={setName} autoComplete="name" maxLength={160} editable={!busy} />
-        <Field label="Institutional email" error={showValidation ? emailError : undefined} value={email} onChangeText={setEmail}
-          keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={!busy} />
+        <Field
+          label="Institutional Email (@unigoa.ac.in)"
+          error={showValidation ? emailError : undefined}
+          value={email}
+          onChangeText={setEmail}
+          placeholder="yourname@unigoa.ac.in"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+          editable={!busy}
+        />
         <Field label="Password" error={showValidation ? passwordError : undefined} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" editable={!busy} />
 
         {catalogState === 'loading' && <SkeletonPills />}
@@ -150,11 +170,21 @@ export default function Signup() {
             ))}
           </Options>
           {selectedCourse && (
-            <Options label="Year">
-              {Array.from({ length: maxYears }, (_, index) => index + 1).map((value) => (
-                <Option key={value} label={yearLabel(value)} selected={year === value} onPress={() => setYear(value)} />
-              ))}
-            </Options>
+            <>
+              <Options label="Year">
+                {Array.from({ length: maxYears }, (_, index) => index + 1).map((value) => (
+                  <Option key={value} label={yearLabel(value)} selected={year === value} onPress={() => setYear(value)} />
+                ))}
+              </Options>
+              <Field
+                label="Student Roll Number (optional)"
+                placeholder="e.g. 2305"
+                value={rollNumber}
+                onChangeText={setRollNumber}
+                maxLength={40}
+                editable={!busy}
+              />
+            </>
           )}
         </>}
 

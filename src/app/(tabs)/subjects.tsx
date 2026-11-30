@@ -33,6 +33,7 @@ export default function Subjects() {
   const verifiedStaff = canPublish(profile);
 
   const [joinCode, setJoinCode] = useState('');
+  const [courseFilter, setCourseFilter] = useState<string>('');
   const [semesterFilter, setSemesterFilter] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
@@ -137,9 +138,11 @@ export default function Subjects() {
   const peopleMap = new Map(data?.people.map((p) => [p.id, p.full_name]) ?? []);
   const allSubjects = data?.subjects ?? [];
   const semesterOptions = Array.from(new Set(allSubjects.map((s) => s.semester))).sort((a, b) => a - b);
-  const filteredSubjects = semesterFilter
-    ? allSubjects.filter((s) => s.semester === semesterFilter)
-    : allSubjects;
+  const filteredSubjects = allSubjects.filter((s) => {
+    if (courseFilter && s.course_id !== courseFilter) return false;
+    if (semesterFilter && s.semester !== semesterFilter) return false;
+    return true;
+  });
 
   return (
     <CampusScreen title="Subjects">
@@ -224,6 +227,17 @@ export default function Subjects() {
           />
           <Submit label={busy ? 'Joining…' : 'Join Classroom'} disabled={busy || !joinCode.trim()} onPress={() => void handleJoinByCode()} />
         </View>
+      ) : null}
+
+      {availableCourses.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <View style={styles.filterRow}>
+            <Option label="All Courses" selected={!courseFilter} onPress={() => setCourseFilter('')} />
+            {availableCourses.map((c) => (
+              <Option key={c.id} label={c.name} selected={courseFilter === c.id} onPress={() => setCourseFilter(c.id)} />
+            ))}
+          </View>
+        </ScrollView>
       ) : null}
 
       {semesterOptions.length > 0 ? (

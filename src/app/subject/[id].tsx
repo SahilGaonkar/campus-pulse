@@ -1,6 +1,6 @@
 import type * as DocumentPicker from 'expo-document-picker';
 import { useLocalSearchParams } from 'expo-router';
-import { Copy, Edit2, FileText, Paperclip, RefreshCw, Trash2, Upload, X } from 'lucide-react-native';
+import { AlertTriangle, Copy, Edit2, FileText, Paperclip, RefreshCw, Trash2, Upload, X } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 
@@ -57,6 +57,7 @@ type SubjectWorkspaceTab =
   | 'exam'
   | 'submissions'
   | 'students'
+  | 'history'
   | 'audit';
 
 const postTypes: { value: SubjectPostType; label: string }[] = [
@@ -113,6 +114,11 @@ export default function SubjectHub() {
   const [editThreadTitle, setEditThreadTitle] = useState('');
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editMessageBody, setEditMessageBody] = useState('');
+
+  // Report student state for Faculty
+  const [reportingStudentId, setReportingStudentId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState('');
+  const [reportDetails, setReportDetails] = useState('');
 
   useEffect(() => {
     if (!toast) return;
@@ -693,6 +699,31 @@ export default function SubjectHub() {
     );
   }
 
+  async function handleReportStudent() {
+    if (!profile || !reportingStudentId || !reportReason.trim() || !subject || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const { error: repError } = await supabase.from('student_reports').insert({
+        reporter_id: profile.id,
+        student_id: reportingStudentId,
+        subject_id: subject.id,
+        reason: reportReason.trim(),
+        details: reportDetails.trim() || null,
+        status: 'pending',
+      });
+      if (repError) throw repError;
+      setToast('Student report submitted to System Administrator.');
+      setReportingStudentId(null);
+      setReportReason('');
+      setReportDetails('');
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <CampusScreen includeBottom title={subject ? `${subject.code} · ${subject.title}` : 'Subject Hub'} backHref="/(tabs)/subjects">
       {toast ? <View style={styles.toastBanner}><FormMessage message={toast} /></View> : null}
@@ -736,6 +767,7 @@ export default function SubjectHub() {
           {isOwner ? (
             <Option label={`Students (${data.enrollments.length})`} selected={tab === 'students'} onPress={() => setTab('students')} />
           ) : null}
+          <Option label="Submission Tracking" selected={tab === 'history'} onPress={() => setTab('history')} />
           {isOwner ? (
             <Option label={`Activity Log (${data.moderationLogs.length})`} selected={tab === 'audit'} onPress={() => setTab('audit')} />
           ) : null}
@@ -1062,11 +1094,196 @@ export default function SubjectHub() {
             {data.enrollments.length === 0 ? (
               <FormMessage message="No students have joined with the classroom code yet." />
             ) : (
-              data.enrollments.map((enrollment) => (
-                <Text key={enrollment.student_id} style={formStyles.body}>
-                  • {peopleMap.get(enrollment.student_id) ?? enrollment.student_id} (joined {new Date(enrollment.joined_at).toLocaleDateString()})
-                </Text>
-              ))
+              data.enrollments.map((enrollment) => {
+                const studentName = peopleMap.get(enrollment.student_id) ?? enrollment.student_id;
+                const isReporting = reportingStudentId === enrollment.student_id;
+                return (
+                  <View key={enrollment.student_id} style={[styles.editBox, { backgroundColor: colors.bgSurface, marginBottom: spacing.xs }]}>
+                    <View style={cardStyles.line}>
+                      <Text style={formStyles.label}>{studentName}</Text>
+                      <Text style={cardStyles.meta}>Joined {new Date(enrollment.joined_at).toLocaleDateString()}</Text>
+                    </View>
+                    {isReporting ? (
+                      <View style={{ gap: spacing.xs, marginTop: spacing.xs }}>
+                        <Text style={[formStyles.label, { color: statusColors.expired.text }]}>Report Student to Administrator</Text>
+                        <Field
+                          label="Reason for report *"
+                          placeholder="e.g. Fake account, academic misconduct, unauthorized access"
+                          value={reportReason}
+                          onChangeText={setReportReason}
+                        />
+                        <Field
+                          label="Additional details"
+                          placeholder="Provide any relevant context for the admin..."
+                          value={reportDetails}
+                          onChangeText={setReportDetails}
+                          multiline
+                        />
+                        <View style={{ flexDirection: 'row', gap: spacing.xs, marginTop: 4 }}>
+                          <Submit
+                            label={busy ? 'Submitting...' : 'Submit Report'}
+                            disabled={!reportReason.trim() || busy}
+                            onPress={() => void handleReportStudent()}
+                          />
+                          <BouncyPressable
+                            onPress={() => {
+                              setReportingStudentId(null);
+                              setReportReason('');
+                              setReportDetails('');
+                            }}
+                            style={[styles.smallActionBtn, { alignSelf: 'center' }]}
+                          >
+                            <Text style={cardStyles.meta}>Cancel</Text>
+                          </BouncyPressable>
+                        </View>
+                      </View>
+                    ) : (
+                      <BouncyPressable
+                        onPress={() => {
+                          setReportingStudentId(enrollment.student_id);
+                          setReportReason('');
+                          setReportDetails('');
+                        }}
+                        style={[styles.smallActionBtn, { alignSelf: 'flex-start', marginTop: 4 }]}
+                      >
+                        <AlertTriangle size={14} color={statusColors.expired.text} />
+                        <Text style={[cardStyles.meta, { color: statusColors.expired.text }]}>Report to Admin</Text>
+                      </BouncyPressable>
+                    )}
+                  </View>
+                );
+              })
+            )}
+          </View>
+        ) : null}
+
+        {/* Tab: Submission Tracking & History */}
+        {tab === 'history' ? (
+          <View style={formStyles.panel}>
+            <Text style={formStyles.subheading}>Assignment Submission Tracking</Text>
+            <Text style={formStyles.body}>
+              {isOwner
+                ? 'Overview of student submissions and completion status across all subject assignments.'
+                : 'Your submission history and status for coursework in this subject.'}
+            </Text>
+
+            {assignmentPosts.length === 0 ? (
+              <FormMessage message="No assignments have been posted in this classroom yet." />
+            ) : isOwner ? (
+              assignmentPosts.map((assign) => {
+                const subsForAssign = data.submissions.filter((s) => s.post_id === assign.id);
+                const isDeadlinePassed = assign.deadline_at && new Date(assign.deadline_at).getTime() < Date.now();
+
+                return (
+                  <View key={assign.id} style={[styles.editBox, { marginTop: spacing.sm }]}>
+                    <View style={cardStyles.line}>
+                      <Text style={cardStyles.pill}>ASSIGNMENT</Text>
+                      {assign.deadline_at ? (
+                        <Text style={[cardStyles.meta, isDeadlinePassed && { color: statusColors.expired.text }]}>
+                          Due: {new Date(assign.deadline_at).toLocaleString()}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Text style={formStyles.label}>{assign.title}</Text>
+                    <Text style={cardStyles.meta}>
+                      {subsForAssign.length} of {data.enrollments.length} students submitted
+                    </Text>
+
+                    <View style={{ gap: spacing.xs, marginTop: spacing.xs }}>
+                      {data.enrollments.length === 0 ? (
+                        <Text style={[formStyles.body, { color: colors.inkSecondary, fontStyle: 'italic' }]}>
+                          No students enrolled yet.
+                        </Text>
+                      ) : (
+                        data.enrollments.map((enr) => {
+                          const sub = subsForAssign.find((s) => s.student_id === enr.student_id);
+                          const studentName = peopleMap.get(enr.student_id) ?? enr.student_id;
+                          const isLate = Boolean(sub && assign.deadline_at && new Date(sub.submitted_at).getTime() > new Date(assign.deadline_at).getTime());
+
+                          return (
+                            <View key={enr.student_id} style={styles.studentSubRow}>
+                              <View style={{ flex: 1 }}>
+                                <Text style={[formStyles.body, { fontWeight: '600', fontSize: 13 }]}>{studentName}</Text>
+                                {sub ? (
+                                  <Text style={cardStyles.meta}>
+                                    Submitted: {new Date(sub.submitted_at).toLocaleString()}
+                                    {sub.file_name ? ` · ${sub.file_name}` : ''}
+                                  </Text>
+                                ) : (
+                                  <Text style={[cardStyles.meta, isDeadlinePassed ? { color: statusColors.expired.text } : null]}>
+                                    {isDeadlinePassed ? 'Missing / Overdue' : 'Not submitted yet'}
+                                  </Text>
+                                )}
+                              </View>
+                              {sub ? (
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                  <Text style={[cardStyles.pill, isLate ? { color: statusColors.expired.text, backgroundColor: statusColors.expired.background } : { color: statusColors.current.text, backgroundColor: statusColors.current.background }]}>
+                                    {isLate ? 'Late' : 'On Time'}
+                                  </Text>
+                                  <BouncyPressable onPress={() => void Linking.openURL(sub.file_url)} style={styles.downloadIconBtn}>
+                                    <FileText size={14} color={colors.brandPrimary} />
+                                  </BouncyPressable>
+                                </View>
+                              ) : (
+                                <Text style={[cardStyles.pill, { color: colors.inkSecondary, backgroundColor: colors.bgSubtle }]}>
+                                  Pending
+                                </Text>
+                              )}
+                            </View>
+                          );
+                        })
+                      )}
+                    </View>
+                  </View>
+                );
+              })
+            ) : (
+              assignmentPosts.map((assign) => {
+                const mySub = profile ? data.submissions.find((s) => s.post_id === assign.id && s.student_id === profile.id) : null;
+                const isDeadlinePassed = assign.deadline_at && new Date(assign.deadline_at).getTime() < Date.now();
+                const isLate = Boolean(mySub && assign.deadline_at && new Date(mySub.submitted_at).getTime() > new Date(assign.deadline_at).getTime());
+
+                return (
+                  <View key={assign.id} style={[styles.editBox, { marginTop: spacing.sm }]}>
+                    <View style={cardStyles.line}>
+                      <Text style={formStyles.label}>{assign.title}</Text>
+                      {mySub ? (
+                        <Text style={[cardStyles.pill, isLate ? { color: statusColors.expired.text, backgroundColor: statusColors.expired.background } : { color: statusColors.current.text, backgroundColor: statusColors.current.background }]}>
+                          {isLate ? 'Submitted Late' : 'Submitted On Time'}
+                        </Text>
+                      ) : isDeadlinePassed ? (
+                        <Text style={[cardStyles.pill, { color: statusColors.expired.text, backgroundColor: statusColors.expired.background }]}>
+                          Overdue
+                        </Text>
+                      ) : (
+                        <Text style={[cardStyles.pill, { color: statusColors.updated.text, backgroundColor: statusColors.updated.background }]}>
+                          Due Soon
+                        </Text>
+                      )}
+                    </View>
+                    {assign.deadline_at ? (
+                      <Text style={cardStyles.meta}>Deadline: {new Date(assign.deadline_at).toLocaleString()}</Text>
+                    ) : null}
+
+                    {mySub ? (
+                      <View style={{ marginTop: spacing.xs, gap: 4 }}>
+                        <Text style={cardStyles.meta}>
+                          Uploaded: {new Date(mySub.submitted_at).toLocaleString()}
+                          {mySub.file_name ? ` · ${mySub.file_name}` : ''}
+                        </Text>
+                        <BouncyPressable onPress={() => void Linking.openURL(mySub.file_url)} style={[styles.attachmentChip, { alignSelf: 'flex-start' }]}>
+                          <FileText size={14} color={colors.brandPrimary} />
+                          <Text style={formStyles.link}>{mySub.file_name || 'View Uploaded File'}</Text>
+                        </BouncyPressable>
+                      </View>
+                    ) : (
+                      <Text style={[formStyles.body, { color: colors.inkSecondary, fontSize: 13, marginTop: 4 }]}>
+                        Go to the Assignments tab to submit your work before the deadline.
+                      </Text>
+                    )}
+                  </View>
+                );
+              })
             )}
           </View>
         ) : null}
