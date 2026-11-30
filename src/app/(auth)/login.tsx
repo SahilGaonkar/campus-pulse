@@ -31,9 +31,9 @@ export default function Login() {
   const emailError = !trimmedEmail
     ? 'Enter your institutional email address.'
     : !emailFormatValid
-    ? 'Enter a valid email format (e.g. name@unigoa.ac.in).'
+    ? 'Enter a valid institutional email address.'
     : !emailDomainValid
-    ? 'Access restricted: Only Goa University email addresses ending with @unigoa.ac.in are permitted.'
+    ? 'Access restricted: Only institutional email addresses ending with @unigoa.ac.in are permitted.'
     : '';
   const passwordError = password ? '' : 'Enter your password.';
 

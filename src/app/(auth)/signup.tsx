@@ -57,12 +57,14 @@ export default function Signup() {
   const emailError = !trimmedEmail
     ? 'Enter your institutional email address.'
     : !emailFormatValid
-    ? 'Enter a valid email format (e.g. name@unigoa.ac.in).'
+    ? 'Enter a valid institutional email address.'
     : !emailDomainValid
-    ? 'Registration restricted: Only email addresses ending with @unigoa.ac.in are permitted.'
+    ? 'Registration restricted: Only institutional email addresses ending with @unigoa.ac.in are permitted.'
     : '';
   const nameError = name.trim() ? '' : 'Enter your full name.';
   const passwordError = password.length >= 8 ? '' : 'Use at least eight characters.';
+
+  const rollNumberError = accountType === 'student' && !rollNumber.trim() ? 'Student roll number is compulsory.' : '';
 
   async function signup() {
     if (pending.current || catalogState !== 'ready' || accountCreated) return;
@@ -73,6 +75,10 @@ export default function Signup() {
     if (accountType === 'student') {
       if (!selectedCourse || !year) {
         setError('Select your course and year.');
+        return;
+      }
+      if (!rollNumber.trim()) {
+        setError('Student roll number is compulsory.');
         return;
       }
     }
@@ -177,7 +183,8 @@ export default function Signup() {
                 ))}
               </Options>
               <Field
-                label="Student Roll Number (optional)"
+                label="Student Roll Number *"
+                error={showValidation ? rollNumberError : undefined}
                 placeholder="e.g. 2305"
                 value={rollNumber}
                 onChangeText={setRollNumber}

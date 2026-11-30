@@ -172,6 +172,9 @@ export type TimetableEntry = {
   start_time: string;
   end_time: string;
   notes: string | null;
+  updated_by?: string | null;
+  is_edited?: boolean;
+  last_edit_summary?: string | null;
   created_at: string;
   updated_at: string;
 };

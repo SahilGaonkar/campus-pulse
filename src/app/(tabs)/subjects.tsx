@@ -137,7 +137,16 @@ export default function Subjects() {
   const courseMap = new Map(data?.courses.map((c) => [c.id, c]) ?? []);
   const peopleMap = new Map(data?.people.map((p) => [p.id, p.full_name]) ?? []);
   const allSubjects = data?.subjects ?? [];
-  const semesterOptions = Array.from(new Set(allSubjects.map((s) => s.semester))).sort((a, b) => a - b);
+
+  // Compute semester options strictly for the selected course (or across all enrolled subjects if no course filter)
+  const semesterOptions = Array.from(
+    new Set(
+      allSubjects
+        .filter((s) => !courseFilter || s.course_id === courseFilter)
+        .map((s) => s.semester),
+    ),
+  ).sort((a, b) => a - b);
+
   const filteredSubjects = allSubjects.filter((s) => {
     if (courseFilter && s.course_id !== courseFilter) return false;
     if (semesterFilter && s.semester !== semesterFilter) return false;
@@ -232,9 +241,24 @@ export default function Subjects() {
       {availableCourses.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={styles.filterRow}>
-            <Option label="All Courses" selected={!courseFilter} onPress={() => setCourseFilter('')} />
+            <Option
+              label="All Courses"
+              selected={!courseFilter}
+              onPress={() => {
+                setCourseFilter('');
+                setSemesterFilter(null);
+              }}
+            />
             {availableCourses.map((c) => (
-              <Option key={c.id} label={c.name} selected={courseFilter === c.id} onPress={() => setCourseFilter(c.id)} />
+              <Option
+                key={c.id}
+                label={c.name}
+                selected={courseFilter === c.id}
+                onPress={() => {
+                  setCourseFilter(c.id);
+                  setSemesterFilter(null);
+                }}
+              />
             ))}
           </View>
         </ScrollView>

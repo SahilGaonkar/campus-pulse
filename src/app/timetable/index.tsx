@@ -28,6 +28,9 @@ export default function TimetableScreen() {
   const { profile } = useAuth();
   const isStudent = profile?.role === 'student';
   const isFaculty = profile?.role === 'faculty';
+  const canManageTimetable = Boolean(
+    profile && (profile.role === 'faculty' || profile.role === 'dept_coordinator' || profile.role === 'office_staff' || profile.role === 'admin'),
+  );
   const isStaffOrAdmin = Boolean(
     profile && (profile.role === 'office_staff' || profile.role === 'dept_coordinator' || profile.role === 'admin'),
   );
@@ -277,6 +280,9 @@ export default function TimetableScreen() {
         start_time: formStartTime.trim(),
         end_time: formEndTime.trim(),
         notes: formNotes.trim() || null,
+        updated_by: profile?.id || null,
+        is_edited: Boolean(editingId),
+        last_edit_summary: `${subjectDisplayName} on ${formDay} (${formStartTime}-${formEndTime}) in ${formClassroomId.trim().toUpperCase() || 'assigned slot'}`,
         updated_at: new Date().toISOString(),
       };
 
@@ -444,10 +450,10 @@ export default function TimetableScreen() {
         ))}
       </Options>
 
-      {/* Staff Action Button */}
-      {isStaffOrAdmin ? (
+      {/* Timetable Form Action Button for Faculty, Staff & Admin */}
+      {canManageTimetable ? (
         <Submit
-          label={showEditor ? 'Close Timetable Form' : '+ Add Course Timetable Entry (Staff)'}
+          label={showEditor ? 'Close Timetable Form' : '+ Add Course Timetable Entry'}
           onPress={() => {
             if (showEditor) {
               setShowEditor(false);
@@ -459,8 +465,8 @@ export default function TimetableScreen() {
         />
       ) : null}
 
-      {/* Comprehensive Staff Timetable Form */}
-      {showEditor && isStaffOrAdmin && data ? (
+      {/* Comprehensive Timetable Form */}
+      {showEditor && canManageTimetable && data ? (
         <View style={[formStyles.panel, { gap: spacing.xs, borderWidth: 1, borderColor: colors.brandPrimary }]}>
           <Text style={[formStyles.subheading, { color: colors.brandPrimary }]}>
             {editingId ? 'Edit Timetable Slot' : 'Input New Timetable Slot'}
@@ -740,7 +746,7 @@ export default function TimetableScreen() {
                 </Text>
               ) : null}
 
-              {isStaffOrAdmin ? (
+              {canManageTimetable ? (
                 <View style={[cardStyles.line, { marginTop: 4 }]}>
                   <BouncyPressable
                     onPress={() => openEditForm(entry)}

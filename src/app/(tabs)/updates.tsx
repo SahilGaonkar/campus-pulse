@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useRouter } from 'expo-router';
 import {
   Bell,
+  Calendar,
   CheckCircle2,
   Clock,
   Edit3,
@@ -32,6 +33,7 @@ import type {
   SubjectPost,
   SubjectSubmission,
   SubjectThread,
+  TimetableEntry,
 } from '../../lib/database.types';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
@@ -42,6 +44,7 @@ export type UpdateItem = {
   type:
     | 'announcement_edit'
     | 'post_edit'
+    | 'timetable_edit'
     | 'query_reply'
     | 'grade_awarded'
     | 'private_comment'
@@ -66,6 +69,7 @@ const live = [
   'subject_threads',
   'subject_messages',
   'subject_enrollments',
+  'timetable_entries',
 ] as const;
 
 type DateGroup = 'Today' | 'This Week' | 'This Month' | 'Older';
@@ -178,17 +182,28 @@ export default function UpdatesScreen() {
       ]);
 
       const threadIds = (threads as SubjectThread[]).map((t) => t.id);
-      const messages = threadIds.length
-        ? await allRows((from, to) =>
-            supabase
-              .from('subject_messages')
-              .select('*')
-              .in('thread_id', threadIds)
-              .order('created_at', { ascending: false })
-              .range(from, to)
-              .abortSignal(signal),
-          )
-        : [];
+      const [messages, timetableEntries] = await Promise.all([
+        threadIds.length
+          ? allRows((from, to) =>
+              supabase
+                .from('subject_messages')
+                .select('*')
+                .in('thread_id', threadIds)
+                .order('created_at', { ascending: false })
+                .range(from, to)
+                .abortSignal(signal),
+            )
+          : Promise.resolve([]),
+        allRows((from, to) =>
+          supabase
+            .from('timetable_entries')
+            .select('*')
+            .eq('is_edited', true)
+            .order('updated_at', { ascending: false })
+            .range(from, to)
+            .abortSignal(signal),
+        ),
+      ]);
 
       return {
         enrollments: enrollments as SubjectEnrollment[],
@@ -200,6 +215,7 @@ export default function UpdatesScreen() {
         queries: queries as StudentQuery[],
         threads: threads as SubjectThread[],
         messages: messages as SubjectMessage[],
+        timetableEntries: timetableEntries as TimetableEntry[],
       };
     },
     [userId],
@@ -275,6 +291,35 @@ export default function UpdatesScreen() {
         badgeColor: { background: statusColors.updated.background, text: statusColors.updated.text },
         deadlineAt: post.deadline_at,
         editedByName: authorName,
+      });
+    }
+  });
+
+  // B2. Edited Timetable Lectures & Slots
+  (data?.timetableEntries ?? []).forEach((entry) => {
+    if (entry.is_edited) {
+      const editorName = entry.updated_by ? (peopleMap.get(entry.updated_by) ?? 'Faculty/Staff Member') : 'Faculty/Staff';
+      const slotDesc = entry.last_edit_summary || `${entry.subject_name} (${entry.day_of_week} ${entry.start_time}-${entry.end_time})`;
+
+      // To the student: reflects simply as 'edited' / 'Timetable Lecture Revised'
+      // To faculty and staff: name of the editor is shown
+      const subtitle = isStaffOrAdmin
+        ? `Timetable edited by ${editorName}`
+        : 'Timetable schedule has been revised';
+
+      updates.push({
+        id: `timetable_edit_${entry.id}_${entry.updated_at}`,
+        type: 'timetable_edit',
+        title: `Timetable Revised: "${entry.subject_name}"`,
+        subtitle,
+        details: isStaffOrAdmin
+          ? `Changes made by ${editorName}: ${slotDesc}`
+          : `Schedule updated: ${slotDesc}`,
+        targetPath: { pathname: '/timetable/index' },
+        timestamp: entry.updated_at || entry.created_at,
+        badge: isStaffOrAdmin ? `EDITED BY ${editorName.toUpperCase()}` : 'EDITED',
+        badgeColor: { background: statusColors.updated.background, text: statusColors.updated.text },
+        editedByName: editorName,
       });
     }
   });
@@ -404,6 +449,8 @@ export default function UpdatesScreen() {
         return <Megaphone size={18} color={colors.brandPrimary} />;
       case 'post_edit':
         return <Edit3 size={18} color={colors.brandPrimary} />;
+      case 'timetable_edit':
+        return <Calendar size={18} color={colors.brandPrimary} />;
       case 'grade_awarded':
         return <GraduationCap size={18} color={colors.brandPrimary} />;
       case 'private_comment':

@@ -53,6 +53,9 @@ Deno.serve(async (request) => {
         || typeof year !== 'number' || !Number.isInteger(year) || year < 1 || year > 5) {
         return json({ error: 'Select a valid course and year.' }, 400);
       }
+      if (typeof roll_number !== 'string' || !roll_number.trim()) {
+        return json({ error: 'Student roll number is compulsory.' }, 400);
+      }
 
       const { data: course, error: courseError } = await supabaseAdmin
         .from('courses')
