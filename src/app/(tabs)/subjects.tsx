@@ -1,4 +1,4 @@
-import { Link, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Copy, Plus } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -7,6 +7,9 @@ import { styles as cardStyles } from '../../components/announcements/Announcemen
 import { ClassroomCredits, ClassroomModal, defaultCredits, parseCredits, type CreditDraft } from '../../components/subjects/ClassroomCredits';
 import { BouncyPressable } from '../../components/ui/BouncyPressable';
 import { CampusScreen } from '../../components/ui/CampusScreen';
+import { Grid } from '../../components/layout/Layout';
+import { Button } from '../../components/ui/Button';
+import { ClassCard, EmptyState, Toast } from '../../components/ui/Content';
 import { Field, FormMessage, Option, Options, Submit, formStyles } from '../../components/ui/Form';
 import { SkeletonCards } from '../../components/ui/Skeleton';
 import {
@@ -22,9 +25,10 @@ import {
 } from '../../lib/campus';
 import { supabase } from '../../lib/supabase';
 import { canPublish, useAuth } from '../../providers/AuthProvider';
-import { colors, layout, spacing, typography } from '../../theme/tokens';
+import { colors, layout, palettes, spacing, typography } from '../../theme/tokens';
 
 const live = ['subjects', 'subject_enrollments'] as const;
+const classAccents = Object.keys(palettes.light.accent) as (keyof typeof palettes.light.accent)[];
 
 export default function Subjects() {
   const router = useRouter();
@@ -160,27 +164,18 @@ export default function Subjects() {
   });
 
   return (
-    <CampusScreen title="Subjects">
-      {toast ? <View style={styles.toastBanner}><FormMessage message={toast} /></View> : null}
+    <CampusScreen title="Classes" wide
+      headerAccessory={isFacultyOrAdmin && verifiedStaff ? (
+        <Button label="Create classroom" icon={Plus} appearance="light" onPress={() => { setError(''); setCreating(true); }} />
+      ) : null}>
+      {toast ? <Toast message={toast} appearance="light" /> : null}
       {((!creating && error) || loadError) ? <FormMessage error message={(!creating && error) || loadError} /> : null}
 
       {isFacultyOrAdmin && !verifiedStaff ? (
         <FormMessage message="Pending Admin Verification — you can create and manage subject classrooms once an administrator approves your staff request." />
       ) : null}
 
-      {isFacultyOrAdmin && verifiedStaff ? (
-        <View style={formStyles.panel}>
-          <View style={styles.headerRow}>
-            <Text style={formStyles.subheading}>Faculty Classrooms</Text>
-            <BouncyPressable
-              onPress={() => { setError(''); setCreating(true); }}
-              style={styles.actionPill}
-            >
-              <Plus size={16} color={colors.bgSurface} />
-              <Text style={styles.actionPillText}>Create Classroom</Text>
-            </BouncyPressable>
-          </View>
-          {creating ? (
+      {isFacultyOrAdmin && verifiedStaff && creating ? (
             <ClassroomModal title="Create Classroom" busy={busy} onClose={() => { setCreating(false); setError(''); }}>
               {error ? <FormMessage error message={error} /> : null}
               <Field label="Subject Title" placeholder="e.g. Statistical Machine Learning" value={title} onChangeText={setTitle} maxLength={160} editable={!busy} />
@@ -221,12 +216,6 @@ export default function Subjects() {
               <ClassroomCredits value={credits} onChange={setCredits} busy={busy} />
               <Submit label={busy ? 'Creating…' : 'Create Classroom'} disabled={busy || !parseCredits(credits)} onPress={() => void handleCreateSubject()} />
             </ClassroomModal>
-          ) : (
-            <Text style={formStyles.body}>
-              Create a classroom to auto-generate a shareable join code. All subject announcements, assignments, and discussions stay inside the classroom.
-            </Text>
-          )}
-        </View>
       ) : null}
 
       {isStudent ? (
@@ -285,26 +274,21 @@ export default function Subjects() {
 
       {loading && !data ? <SkeletonCards /> : null}
       {!loading && !loadError && filteredSubjects.length === 0 ? (
-        <FormMessage message={isStudent ? 'No joined classrooms yet. Enter a join code above to enroll.' : 'No classrooms created yet.'} />
+        <EmptyState appearance="light" title={allSubjects.length ? 'No matching classes' : 'No classes yet'}
+          description={allSubjects.length ? 'Try a different course or semester.'
+            : isStudent ? 'Enter a class code to join your first class.' : 'Classes appear here when you create them.'} />
       ) : null}
 
-      {filteredSubjects.map((subject) => {
+      <Grid>{filteredSubjects.map((subject) => {
         const courseName = courseMap.get(subject.course_id)?.name ?? 'Course';
         const facultyName = peopleMap.get(subject.faculty_id) ?? 'Faculty';
         const isOwner = profile?.id === subject.faculty_id || profile?.role === 'admin';
         return (
-          <View key={subject.id} style={formStyles.panel}>
-            <View style={styles.headerRow}>
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={cardStyles.meta}>{subject.code} · {courseName} · {yearLabel(subject.year)} · Sem {subject.semester}</Text>
-                <Link href={{ pathname: '/subject/[id]', params: { id: subject.id } }} style={formStyles.subheading}>
-                  {subject.title}
-                </Link>
-                <Text style={cardStyles.meta}>Instructor: {facultyName}</Text>
-              </View>
-            </View>
-
-            {isOwner ? (
+          <ClassCard key={subject.id} title={subject.title} teacher={facultyName} appearance="light"
+            subtitle={`${subject.code} · ${courseName} · ${yearLabel(subject.year)} · Sem ${subject.semester}`}
+            accent={classAccents[(subject.id.charCodeAt(subject.id.length - 1) || 0) % classAccents.length]}
+            href={{ pathname: '/subject/[id]', params: { id: subject.id } }}
+            footer={isOwner ? (
               <View style={styles.codeBox}>
                 <View>
                   <Text style={cardStyles.meta}>CLASSROOM JOIN CODE</Text>
@@ -316,34 +300,21 @@ export default function Subjects() {
                 </BouncyPressable>
               </View>
             ) : null}
-
-            <Link href={{ pathname: '/subject/[id]', params: { id: subject.id } }} style={formStyles.link}>
-              Open Subject Hub →
-            </Link>
-          </View>
+          />
         );
-      })}
+      })}</Grid>
     </CampusScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.xs },
   filterRow: { flexDirection: 'row', gap: 8 },
-  actionPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.brandPrimary,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: layout.pillRadius,
-  },
-  actionPillText: { color: colors.bgSurface, fontFamily: typography.heading, fontSize: 13 },
   codeBox: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    margin: spacing.xs,
     backgroundColor: colors.bgSubtle,
     borderRadius: layout.controlRadius,
     paddingHorizontal: spacing.sm,
@@ -351,5 +322,4 @@ const styles = StyleSheet.create({
   },
   codeText: { fontFamily: typography.metadata, fontSize: 20, color: colors.inkPrimary, letterSpacing: 2 },
   copyBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6 },
-  toastBanner: { backgroundColor: colors.pastelLavender, borderRadius: layout.controlRadius, padding: spacing.sm },
 });

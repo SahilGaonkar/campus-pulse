@@ -3,6 +3,7 @@ import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import { AnnouncementCard } from '../../components/announcements/AnnouncementCard';
 import { CampusScreen } from '../../components/ui/CampusScreen';
+import { Avatar } from '../../components/ui/Content';
 import { FormMessage, Submit, formStyles } from '../../components/ui/Form';
 import { SkeletonCards } from '../../components/ui/Skeleton';
 import { catalog, errorMessage, noticeList, savedIds, useCampusData, yearLabel } from '../../lib/campus';
@@ -78,8 +79,13 @@ function ProfileContent({ profile, refreshProfile }: { profile: CampusProfile; r
           </Text>
         </View>
 
-        <Text style={formStyles.subheading}>{profile.full_name}</Text>
-        <Text style={formStyles.body}>{profile.email}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <Avatar name={profile.full_name} accent="teal" appearance="light" />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={formStyles.subheading}>{profile.full_name}</Text>
+            <Text style={formStyles.body}>{profile.email}</Text>
+          </View>
+        </View>
 
         <View style={styles.infoGrid}>
           <View style={styles.infoBox}>
@@ -146,7 +152,7 @@ function ProfileContent({ profile, refreshProfile }: { profile: CampusProfile; r
                 accessibilityLabel={name + ' notifications'}
                 disabled={busy}
                 value={preferences[slug] ?? true}
-                trackColor={{ true: colors.brandPrimary }}
+                trackColor={{ true: colors.action }}
                 onValueChange={(enabled) => setPrefDraft({ ...preferences, [slug]: enabled })}
               />
             </View>

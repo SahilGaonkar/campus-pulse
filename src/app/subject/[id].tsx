@@ -11,6 +11,8 @@ import { ClassroomCredits, ClassroomModal, parseCredits, type CreditDraft } from
 import { SubjectMarks } from '../../components/subjects/SubjectMarks';
 import { BouncyPressable } from '../../components/ui/BouncyPressable';
 import { CampusScreen } from '../../components/ui/CampusScreen';
+import { Tabs } from '../../components/ui/Tabs';
+import { Toast } from '../../components/ui/Content';
 import { DatePickerField, TimePickerField } from '../../components/ui/DateTimePickerField';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { Field, FormMessage, Option, Options, Submit, formStyles } from '../../components/ui/Form';
@@ -95,6 +97,10 @@ export default function SubjectHub() {
   const [creditError, setCreditError] = useState('');
   const [toast, setToast] = useState('');
   const [error, setError] = useState('');
+  const [postError, setPostError] = useState('');
+  const [postAttachmentError, setPostAttachmentError] = useState('');
+  const [validatePost, setValidatePost] = useState(false);
+  const [deadlineError, setDeadlineError] = useState<{ postId: string; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Composer state for Faculty
@@ -294,15 +300,17 @@ export default function SubjectHub() {
 
   async function handlePickPostAttachments() {
     if (busy) return;
+    setPostAttachmentError('');
     try {
       const picked = await pickDocuments({ multiple: true });
       if (!picked.length) return;
       if (picked.some((a) => (a.size ?? 0) > MAX_UPLOAD_BYTES)) {
-        throw new Error('Each attachment must be 20 MB or smaller.');
+        setPostAttachmentError('Choose files that are 20 MB or smaller.');
+        return;
       }
       setPendingAttachments((prev) => [...prev, ...picked]);
     } catch (failure) {
-      setError(errorMessage(failure));
+      setPostAttachmentError(errorMessage(failure, 'Could not open the file picker. Please try again.'));
     }
   }
 
@@ -312,13 +320,12 @@ export default function SubjectHub() {
 
   async function handleCreatePost() {
     if (!subject || !profile || !isOwner || busy) return;
-    if (!postTitle.trim() || !postBody.trim()) {
-      setError('Enter a title and details for this post.');
-      return;
-    }
+    setPostError('');
+    setValidatePost(true);
+    if (!postTitle.trim() || !postBody.trim()) return;
     if (draftConflicts.length > 0 && !confirmConflict) {
       setConfirmConflict(true);
-      setError('Batch-time conflict detected! Review the conflicting notice(s) below and press Publish again to proceed.');
+      setPostError('Review the overlapping notices before confirming publication.');
       return;
     }
     setBusy(true);
@@ -392,10 +399,12 @@ export default function SubjectHub() {
       setSelectedStudentIds([]);
       setConfirmConflict(false);
       setShowComposer(false);
+      setValidatePost(false);
+      setPostAttachmentError('');
       setToast('Published to classroom and synced to student calendars!');
       refresh();
     } catch (failure) {
-      setError(errorMessage(failure));
+      setPostError(errorMessage(failure, 'Could not publish the classroom post. Check your classroom posts before trying again.'));
     } finally {
       setBusy(false);
     }
@@ -519,7 +528,7 @@ export default function SubjectHub() {
   async function handleSaveDeadline(post: SubjectPost, clear = false) {
     if (!isOwner || busy) return;
     setBusy(true);
-    setError('');
+    setDeadlineError(null);
     try {
       const nextDeadline = clear || !editDeadlineDate
         ? null
@@ -533,7 +542,10 @@ export default function SubjectHub() {
       setToast(clear ? 'Deadline removed.' : 'Deadline updated and synced to calendars!');
       refresh();
     } catch (failure) {
-      setError(errorMessage(failure));
+      setDeadlineError({
+        postId: post.id,
+        message: errorMessage(failure, clear ? 'Could not remove the deadline. Please try again.' : 'Could not save the deadline. Please try again.'),
+      });
     } finally {
       setBusy(false);
     }
@@ -883,6 +895,7 @@ export default function SubjectHub() {
                     <Submit label="Remove Deadline" disabled={busy} onPress={() => void handleSaveDeadline(post, true)} />
                   ) : null}
                 </View>
+                {deadlineError?.postId === post.id ? <FormMessage error message={deadlineError.message} /> : null}
               </View>
             ) : null}
           </View>
@@ -999,14 +1012,14 @@ export default function SubjectHub() {
   }
 
   return (
-    <CampusScreen includeBottom title={subject ? `${subject.code} · ${subject.title}` : 'Subject Hub'} backHref="/(tabs)/subjects">
-      {toast ? <View style={styles.toastBanner}><FormMessage message={toast} /></View> : null}
+    <CampusScreen includeBottom wide title={subject?.title ?? 'Class'} backHref="/(tabs)/subjects">
+      {toast ? <Toast message={toast} appearance="light" /> : null}
       {(error || loadError) ? <FormMessage error message={error || loadError} /> : null}
       {loading && !data ? <SkeletonCards /> : null}
 
       {subject && data ? <>
         <View style={formStyles.panel}>
-          <Text style={cardStyles.meta}>{courseName} · {yearLabel(subject.year)} · Semester {subject.semester}</Text>
+          <Text style={cardStyles.meta}>{subject.code} · {courseName} · {yearLabel(subject.year)} · Semester {subject.semester}</Text>
           <Text style={formStyles.body}>Instructor: {peopleMap.get(subject.faculty_id) ?? 'Faculty'}</Text>
           {isOwner && <Option label="Classroom Settings" selected={Boolean(creditDraft)} onPress={() => {
             setCreditError('');
@@ -1040,24 +1053,20 @@ export default function SubjectHub() {
         </View>
 
         {/* Enhanced Workspace Navigation Tabs */}
-        <Options label="Workspace">
-          <Option label="All Stream" selected={tab === 'all'} onPress={() => setTab('all')} />
-          <Option label={`Discussions (${data.threads.length})`} selected={tab === 'discussions'} onPress={() => setTab('discussions')} />
-          <Option label="Marks" selected={tab === 'marks'} onPress={() => setTab('marks')} />
-          <Option label={`Assignments (${assignmentPosts.length})`} selected={tab === 'assignment'} onPress={() => setTab('assignment')} />
-          <Option label={`Syllabus (${syllabusPosts.length})`} selected={tab === 'syllabus'} onPress={() => setTab('syllabus')} />
-          <Option label={`Exams (${examPosts.length})`} selected={tab === 'exam'} onPress={() => setTab('exam')} />
-          {isOwner ? (
-            <Option label={`Submissions (${data.submissions.length})`} selected={tab === 'submissions'} onPress={() => setTab('submissions')} />
-          ) : null}
-          {isOwner ? (
-            <Option label={`Students (${data.enrollments.length})`} selected={tab === 'students'} onPress={() => setTab('students')} />
-          ) : null}
-          <Option label="Submission Tracking" selected={tab === 'history'} onPress={() => setTab('history')} />
-          {isOwner ? (
-            <Option label={`Activity Log (${data.moderationLogs.length})`} selected={tab === 'audit'} onPress={() => setTab('audit')} />
-          ) : null}
-        </Options>
+        <Tabs<SubjectWorkspaceTab> label="Class sections" value={tab} onChange={setTab} appearance="light" tabs={[
+          { value: 'all', label: 'Stream' },
+          { value: 'assignment', label: 'Assignments' },
+          { value: 'marks', label: 'Grades' },
+          { value: 'discussions', label: 'Discussions' },
+          { value: 'syllabus', label: 'Syllabus' },
+          { value: 'exam', label: 'Exams' },
+          { value: 'history', label: 'Tracking' },
+          ...(isOwner ? [
+            { value: 'students', label: 'People' },
+            { value: 'submissions', label: 'Submissions' },
+            { value: 'audit', label: 'Activity log' },
+          ] as const : []),
+        ]} />
 
         {tab === 'marks' && profile && <SubjectMarks key={`${subject.id}:${profile.id}`} subject={subject}
           canManage={isOwner} studentId={profile.id}
@@ -1084,8 +1093,10 @@ export default function SubjectHub() {
                       <Option key={pt.value} label={pt.label} selected={postType === pt.value} onPress={() => setPostType(pt.value)} />
                     ))}
                   </Options>
-                  <Field label="Title" value={postTitle} onChangeText={setPostTitle} maxLength={200} editable={!busy} />
-                  <Field label="Details" value={postBody} onChangeText={setPostBody} multiline maxLength={20000} editable={!busy} />
+                  <Field label="Title" value={postTitle} onChangeText={setPostTitle} maxLength={200} editable={!busy}
+                    error={validatePost && !postTitle.trim() ? 'Enter a title.' : undefined} />
+                  <Field label="Details" value={postBody} onChangeText={setPostBody} multiline maxLength={20000} editable={!busy}
+                    error={validatePost && !postBody.trim() ? 'Enter the post details.' : undefined} />
                   <DatePickerField label="Event Date (optional)" value={eventDate} onChange={(v) => { setEventDate(v); setConfirmConflict(false); }} />
                   <TimePickerField label="Event Time (optional)" value={eventTime} onChange={(v) => { setEventTime(v); setConfirmConflict(false); }} />
                   <Field label="Room / Location (optional)" value={location} onChangeText={setLocation} maxLength={160} editable={!busy} />
@@ -1176,6 +1187,7 @@ export default function SubjectHub() {
                       <Paperclip size={16} color={colors.inkPrimary} />
                       <Text style={formStyles.link}>Attach File (notes, syllabus, assignment PDF)</Text>
                     </BouncyPressable>
+                    {postAttachmentError ? <FormMessage error message={postAttachmentError} /> : null}
                     {pendingAttachments.map((att, idx) => (
                       <View key={idx} style={styles.attachmentChip}>
                         <Paperclip size={14} color={colors.inkSecondary} />
@@ -1200,6 +1212,7 @@ export default function SubjectHub() {
                     />
                   ) : null}
 
+                  {postError ? <FormMessage error message={postError} /> : null}
                   <Submit
                     label={busy ? 'Publishing…' : confirmConflict ? 'Confirm & Publish Anyway' : 'Publish to Classroom'}
                     disabled={busy}
@@ -1983,7 +1996,6 @@ const styles = StyleSheet.create({
   codeText: { fontFamily: typography.metadata, fontSize: 20, color: colors.inkPrimary, letterSpacing: 2 },
   codeActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   iconBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 },
-  toastBanner: { backgroundColor: colors.pastelLavender, borderRadius: layout.controlRadius, padding: spacing.sm },
   closedBanner: {
     backgroundColor: statusColors.expired.background,
     borderRadius: layout.controlRadius,
@@ -2000,12 +2012,13 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   uploadBtn: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: colors.brandPrimary,
-    borderRadius: layout.pillRadius,
+    backgroundColor: colors.action,
+    borderRadius: layout.controlRadius,
     minHeight: layout.controlHeight,
     paddingHorizontal: spacing.sm,
   },

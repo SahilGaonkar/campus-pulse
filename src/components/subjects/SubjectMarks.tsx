@@ -117,21 +117,28 @@ function SchemeEditor({ scheme, maximum, save, onCancel, busy, error }: {
     <Options label="ISA Rule">
       <Option label="Sum All" selected={rule === 'sum_all'} onPress={() => { if (!busy) setDraft({ ...draft, rule: 'sum_all' }); }} />
       <Option label="Best K of N" selected={rule === 'best_k_of_n'} onPress={() => {
-        if (!busy) setDraft({ ...draft, rule: 'best_k_of_n' });
+        if (!busy) setDraft({ ...draft, rule: 'best_k_of_n',
+          best: String(Math.min(Number(best) || 1, slots.length)),
+        });
       }} />
     </Options>
     {rule === 'best_k_of_n' && <>
-      <Options label="Best of Presets">
-        {[4, 3, 2].map((count) => <Option key={count} label={`Best of ${count - 1} out of ${count}`}
-          selected={slots.length === count && best === String(count - 1)} onPress={() => {
-            if (busy) return;
-            const nextSlots = slots.slice(0, count);
-            while (nextSlots.length < count) nextSlots.push(makeSlot(nextSlots, suggestSlotMax(count - 1)));
-            setDraft({ ...draft, best: String(count - 1), slots: nextSlots });
-          }} />)}
+      <Options label={`N — Total ISA slots (${slots.length})`}>
+        <Option label="Increase N" selected={false} onPress={() => {
+          if (busy) return;
+          const nextBest = Math.min(Number(best) || 1, slots.length + 1);
+          setDraft({ ...draft, best: String(nextBest), slots: [...slots, makeSlot(slots, suggestSlotMax(nextBest))] });
+        }} />
+        {slots.length > 0 && <Option label="Decrease N (remove last slot)" selected={false} onPress={() => {
+          if (busy) return;
+          const nextSlots = slots.slice(0, -1);
+          setDraft({ ...draft, best: String(Math.min(Number(best) || 1, nextSlots.length)), slots: nextSlots });
+        }} />}
       </Options>
-      <Field label={`Best K (out of ${slots.length} ISA slots)`} value={best} keyboardType="number-pad"
-        editable={!busy} onChangeText={(value) => setDraft({ ...draft, best: value })} />
+      {slots.length > 0 && <Options label="K — Highest-scoring slots to count">
+        {slots.map((slot, index) => <Option key={slot.key} label={String(index + 1)} selected={bestCount === index + 1}
+          onPress={() => { if (!busy) setDraft({ ...draft, best: String(index + 1) }); }} />)}
+      </Options>}
     </>}
     <Text accessibilityLiveRegion="polite" style={[formStyles.body, { alignSelf: 'flex-start',
       borderRadius: 999, padding: spacing.sm, backgroundColor: colors.bgSurface }]}>
@@ -174,13 +181,17 @@ function SchemeEditor({ scheme, maximum, save, onCancel, busy, error }: {
           }] });
         }} />
         <Option label="Remove Slot" selected={false} onPress={() => {
-          if (!busy) setDraft({ ...draft, slots: slots.filter((item) => item.key !== slot.key) });
+          if (busy) return;
+          const nextSlots = slots.filter((item) => item.key !== slot.key);
+          setDraft({ ...draft, slots: nextSlots,
+            best: rule === 'best_k_of_n' ? String(Math.min(Number(best) || 1, nextSlots.length)) : best,
+          });
         }} />
       </Options>
     </View>)}
-    <Option label="Add ISA Slot" selected={false} onPress={() => {
+    {rule === 'sum_all' && <Option label="Add ISA Slot" selected={false} onPress={() => {
       if (!busy) setDraft({ ...draft, slots: [...slots, makeSlot(slots)] });
-    }} />
+    }} />}
     {!countValid && <FormMessage error message={isaCents === 0 ? 'Remove ISA slots for a SEA-only scheme.'
       : 'Add ISA slots and choose a K between one and the number of slots.'} />}
     {!slotsValid && <FormMessage error message="Name each slot and component. Component maxima must be positive and add up to the slot maximum." />}

@@ -27,7 +27,10 @@ import {
 } from 'lucide-react-native';
 import { useAuth } from '../../providers/AuthProvider';
 import { supabase } from '../../lib/supabase';
+import { errorMessage } from '../../lib/campus';
 import { Classroom, ClassroomType } from '../../lib/database.types';
+import { colors, contentLayout, layout, palettes, radius, space, type } from '../../theme/tokens';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const ROOM_TYPES: { label: string; value: ClassroomType; desc: string; icon: any }[] = [
   { label: 'Classroom', value: 'classroom', desc: 'Standard lecture room', icon: GraduationCap },
@@ -37,6 +40,7 @@ const ROOM_TYPES: { label: string; value: ClassroomType; desc: string; icon: any
 
 export default function ClassroomsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { profile } = useAuth();
 
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
@@ -54,6 +58,9 @@ export default function ClassroomsScreen() {
   const [capacity, setCapacity] = useState('60');
   const [building, setBuilding] = useState('');
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   const canManage = useMemo(() => {
     return profile?.role === 'admin' || profile?.role === 'office_staff' || profile?.role === 'dept_coordinator';
@@ -107,6 +114,7 @@ export default function ClassroomsScreen() {
   };
 
   const handleSave = async () => {
+    if (!canManage || saving || deleting) return;
     if (!name.trim()) {
       Alert.alert('Validation Error', 'Please enter a room name');
       return;
@@ -172,6 +180,23 @@ export default function ClassroomsScreen() {
     }
   };
 
+  const handleDelete = async (room: Classroom) => {
+    if (!canManage || deleting || saving || confirmDeleteId !== room.id) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      const { data, error } = await supabase.from('classrooms').delete().eq('id', room.id).select('id').single();
+      if (error) throw error;
+      setClassrooms((current) => current.filter((item) => item.id !== data.id));
+      setConfirmDeleteId(null);
+      await fetchClassrooms();
+    } catch (error) {
+      setDeleteError(errorMessage(error));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const filteredClassrooms = useMemo(() => {
     return classrooms.filter((r) => {
       const matchesSearch =
@@ -198,7 +223,7 @@ export default function ClassroomsScreen() {
   return (
     <View style={styles.container}>
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + space.md }]}>
         <TouchableOpacity
           onPress={() => router.back()}
           style={styles.backButton}
@@ -337,6 +362,7 @@ export default function ClassroomsScreen() {
                     {canManage && (
                       <TouchableOpacity
                         style={styles.editBtn}
+                        disabled={deleting}
                         onPress={() => openEditModal(room)}
                       >
                         <Edit2 size={15} color="#2563EB" />
@@ -344,6 +370,31 @@ export default function ClassroomsScreen() {
                       </TouchableOpacity>
                     )}
                   </View>
+                  {canManage && (
+                    <View>
+                      {confirmDeleteId === room.id ? (
+                        <>
+                          <Text>Delete {room.room_code}? Existing timetable entries will still show this room code.</Text>
+                          {deleteError ? <Text accessibilityRole="alert">{deleteError}</Text> : null}
+                          <View style={styles.roomCardFooter}>
+                            <TouchableOpacity style={styles.editBtn} disabled={deleting} onPress={() => setConfirmDeleteId(null)}>
+                              <Text>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity style={styles.editBtn} disabled={deleting} onPress={() => void handleDelete(room)}>
+                              <Text style={{ color: '#B91C1C' }}>{deleting ? 'Deleting…' : 'Confirm delete'}</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </>
+                      ) : (
+                        <TouchableOpacity style={[styles.editBtn, { alignSelf: 'flex-end' }]} disabled={deleting || saving} onPress={() => {
+                          setDeleteError('');
+                          setConfirmDeleteId(room.id);
+                        }}>
+                          <Text style={{ color: '#B91C1C' }}>Delete</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  )}
                 </View>
               );
             })
@@ -507,17 +558,17 @@ export default function ClassroomsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: palettes.light.background,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 54,
-    paddingBottom: 16,
-    backgroundColor: '#FFFFFF',
+    flexWrap: 'wrap',
+    paddingHorizontal: space.md,
+    paddingBottom: space.md,
+    backgroundColor: palettes.light.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: palettes.light.divider,
   },
   backButton: {
     padding: 8,
@@ -526,11 +577,11 @@ const styles = StyleSheet.create({
   },
   headerTitleWrap: {
     flex: 1,
+    minWidth: 160,
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#111827',
+    ...type.title,
+    color: palettes.light.text,
   },
   headerSubtitle: {
     fontSize: 12,
@@ -540,10 +591,12 @@ const styles = StyleSheet.create({
   createBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#2563EB',
+    backgroundColor: colors.action,
+    minHeight: layout.minHitTarget,
+    alignSelf: 'flex-start',
     paddingVertical: 8,
     paddingHorizontal: 14,
-    borderRadius: 8,
+    borderRadius: radius.control,
     gap: 4,
   },
   createBtnText: {
@@ -613,9 +666,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   listContent: {
-    padding: 16,
-    gap: 12,
-    paddingBottom: 40,
+    width: '100%',
+    maxWidth: contentLayout.maxWidth,
+    alignSelf: 'center',
+    padding: space.md,
+    gap: space.sm,
+    paddingBottom: space.xxl,
   },
   emptyCard: {
     backgroundColor: '#FFFFFF',
@@ -643,7 +699,7 @@ const styles = StyleSheet.create({
   addFirstBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#2563EB',
+    backgroundColor: colors.action,
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 8,
@@ -657,15 +713,10 @@ const styles = StyleSheet.create({
   },
   roomCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: radius.panel,
     padding: 16,
     borderWidth: 1,
     borderColor: '#E5E7EB',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
   },
   roomCardHeader: {
     flexDirection: 'row',
@@ -859,11 +910,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   saveBtn: {
-    backgroundColor: '#2563EB',
+    backgroundColor: colors.action,
     paddingVertical: 10,
     paddingHorizontal: 20,
     borderRadius: 8,
-    minWidth: 120,
+    minHeight: layout.minHitTarget,
     alignItems: 'center',
     justifyContent: 'center',
   },

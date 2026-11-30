@@ -3,7 +3,7 @@
     "name": "CampusPulse",
     "slug": "campus-pulse",
     "scheme": "campuspulse",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#F5F6F8",
     "version": "1.0.0",
     "orientation": "portrait",

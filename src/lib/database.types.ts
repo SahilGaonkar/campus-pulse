@@ -186,6 +186,7 @@ export type TimetableEntry = {
   day_of_week: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday';
   period_label: string;
   slot_type?: TimetableSlotType;
+  lecture_type?: 'theory' | 'lab' | null;
   start_time: string;
   end_time: string;
   notes: string | null;

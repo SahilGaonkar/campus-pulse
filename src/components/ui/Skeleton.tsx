@@ -4,10 +4,12 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat
 
 import { useReducedMotion } from '../../theme/motion';
 import { colors, layout, spacing } from '../../theme/tokens';
+import { useTheme } from '../../theme/useTheme';
 import { formStyles } from './Form';
 
 export function Skeleton({ style }: { style: ViewStyle }) {
   const reducedMotion = useReducedMotion();
+  const { colors: palette } = useTheme();
   const opacity = useSharedValue(0);
   useEffect(() => {
     if (reducedMotion) return;
@@ -20,8 +22,9 @@ export function Skeleton({ style }: { style: ViewStyle }) {
   const pulse = useAnimatedStyle(() => ({ opacity: opacity.value }));
 
   return (
-    <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.shape, style]}>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.highlight, pulse]} />
+    <View accessible={false} aria-hidden importantForAccessibility="no-hide-descendants"
+      style={[styles.shape, { backgroundColor: palette.surfaceMuted }, style]}>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: palette.divider }, pulse]} />
     </View>
   );
 }
@@ -104,8 +107,7 @@ export function CalendarSkeleton() {
 }
 
 const styles = StyleSheet.create({
-  shape: { borderRadius: layout.pillRadius, backgroundColor: colors.skeletonBase, overflow: 'hidden' },
-  highlight: { backgroundColor: colors.skeletonHighlight },
+  shape: { borderRadius: layout.pillRadius, overflow: 'hidden' },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs },
   lines: { flex: 1, gap: spacing.xs },
   hero: { backgroundColor: colors.pastelLavender },

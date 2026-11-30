@@ -33,7 +33,7 @@ import type {
 } from '../../lib/database.types';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
-import { colors, layout, spacing, statusColors, typography } from '../../theme/tokens';
+import { colors, layout, palettes, radius, spacing, statusColors, typography } from '../../theme/tokens';
 
 export type UpdateItem = {
   id: string;
@@ -49,6 +49,7 @@ export type UpdateItem = {
   title: string;
   subtitle: string;
   details?: string | null;
+  changes?: string[];
   targetPath: { pathname: string; params?: Record<string, string> };
   timestamp: string;
   badge: string;
@@ -244,18 +245,19 @@ export default function UpdatesScreen() {
       const publisherName = peopleMap.get(notice.publisher_id) ?? 'Publisher';
 
       // For staff and admin: clearly state who edited it
+      const changes = notice.last_change_summary.split(
+        /; (?=Notice text revised(?:; |$)|(?:Room|Title|Category Id|Department Id|Course Id|Year|Semester|Event Date|Event End Date|Event Time|Deadline At|Expires At|Status): )/,
+      );
       const subtitle = isStaffOrAdmin
         ? `Edited by ${editorName} (Original: ${publisherName})`
-        : `Announcement updated · ${notice.last_change_summary.split('; ')[0]}`;
+        : 'Announcement updated';
 
       updates.push({
         id: `notice_edit_${notice.id}_${notice.updated_at}`,
         type: 'announcement_edit',
         title: `Circular Update: "${notice.title}"`,
         subtitle,
-        details: isStaffOrAdmin
-          ? `Changes made by ${editorName}: ${notice.last_change_summary}`
-          : notice.last_change_summary,
+        changes,
         targetPath: { pathname: '/announcement/[id]', params: { id: notice.id } },
         timestamp: notice.updated_at || notice.created_at,
         badge: isStaffOrAdmin ? `EDITED BY ${editorName.toUpperCase()}` : 'EDITED',
@@ -280,7 +282,9 @@ export default function UpdatesScreen() {
         type: 'post_edit',
         title: `Classroom Update: "${post.title}"`,
         subtitle,
-        details: post.last_change_summary,
+        changes: post.last_change_summary.split(
+          /; (?=Title changed from "|Details \/ content revised(?:; |$)|(?:Location changed|Max Marks updated|Event schedule updated): )/,
+        ),
         targetPath: { pathname: '/subject/[id]', params: { id: post.subject_id } },
         timestamp: post.updated_at || post.created_at,
         badge: isStaffOrAdmin ? `EDITED BY ${authorName.toUpperCase()}` : 'POST EDITED',
@@ -308,10 +312,8 @@ export default function UpdatesScreen() {
         type: 'timetable_edit',
         title: `Timetable Revised: "${entry.subject_name}"`,
         subtitle,
-        details: isStaffOrAdmin
-          ? `Changes made by ${editorName}: ${slotDesc}`
-          : `Schedule updated: ${slotDesc}`,
-        targetPath: { pathname: '/timetable/index' },
+        changes: [slotDesc],
+        targetPath: { pathname: '/timetable' },
         timestamp: entry.updated_at || entry.created_at,
         badge: isStaffOrAdmin ? `EDITED BY ${editorName.toUpperCase()}` : 'EDITED',
         badgeColor: { background: statusColors.updated.background, text: statusColors.updated.text },
@@ -634,7 +636,59 @@ export default function UpdatesScreen() {
                         </Text>
                       </View>
 
-                      {/* Row 3: Details (truncated) */}
+                      {item.changes ? (
+                        <View style={{ gap: spacing.xs }}>
+                          {item.changes.map((change, index) => {
+                            const titleChange = item.type === 'post_edit'
+                              ? change.match(/^Title changed from "([\s\S]*)" to "([\s\S]*)"$/)
+                              : null;
+                            const comparison = titleChange || item.type === 'timetable_edit'
+                              ? null
+                              : change.match(/^([^:]+): ([\s\S]*?) → ([\s\S]*)$/);
+                            if (!comparison && !titleChange) {
+                              return <Text key={index} style={styles.cardDetails}>{change}</Text>;
+                            }
+
+                            const field = comparison?.[1] ?? 'Title';
+                            const label = field
+                              .replace(/^Deadline At$/, 'Deadline')
+                              .replace(/^Expires At$/, 'Expiry')
+                              .replace(/^Location changed$/, 'Location')
+                              .replace(/^Max Marks updated$/, 'Maximum marks');
+                            const values = comparison?.slice(2) ?? titleChange?.slice(1) ?? [];
+
+                            return (
+                              <View key={index} style={styles.changeCard}>
+                                <Text style={styles.changeLabel}>{label}</Text>
+                                {values.map((value, valueIndex) => {
+                                  let displayValue = comparison && (value === '—' || value === 'None')
+                                    ? 'Not set'
+                                    : value;
+                                  if (/^(Deadline At|Expires At|Event Date|Event End Date|Event Time)$/.test(field)) {
+                                    const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+                                    const timeOnly = /^\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(value);
+                                    const date = new Date(timeOnly ? `1970-01-01T${value}Z` : value);
+                                    if (!Number.isNaN(date.getTime())) {
+                                      displayValue = date.toLocaleString(undefined, {
+                                        timeZone: dateOnly || timeOnly ? 'UTC' : 'Asia/Kolkata',
+                                        dateStyle: timeOnly ? undefined : 'medium',
+                                        timeStyle: dateOnly ? undefined : 'short',
+                                      });
+                                    }
+                                  }
+                                  return (
+                                    <Text key={valueIndex} style={styles.changeValue}>
+                                      <Text style={styles.changeLabel}>{valueIndex === 0 ? 'Before: ' : 'After: '}</Text>
+                                      {displayValue}
+                                    </Text>
+                                  );
+                                })}
+                              </View>
+                            );
+                          })}
+                        </View>
+                      ) : null}
+
                       {item.details ? (
                         <Text style={styles.cardDetails} numberOfLines={2}>
                           {item.details}
@@ -678,19 +732,13 @@ const styles = StyleSheet.create({
   updateCard: {
     flexDirection: 'row',
     backgroundColor: '#FFFFFF',
-    borderRadius: layout.cardRadius,
+    borderRadius: radius.panel,
     overflow: 'hidden',
-    // Shadow for subtle elevation
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
+    borderWidth: layout.hairline,
+    borderColor: palettes.light.divider,
   },
   accentStrip: {
     width: 5,
-    borderTopLeftRadius: layout.cardRadius,
-    borderBottomLeftRadius: layout.cardRadius,
   },
   cardBody: {
     flex: 1,
@@ -737,6 +785,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     overflow: 'hidden',
+  },
+  changeCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 4,
+  },
+  changeLabel: {
+    color: colors.inkPrimary,
+    fontFamily: typography.medium,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  changeValue: {
+    color: colors.inkSecondary,
+    fontFamily: typography.body,
+    fontSize: 13,
+    lineHeight: 18,
   },
   badge: {
     paddingHorizontal: 8,

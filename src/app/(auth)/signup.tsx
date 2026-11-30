@@ -57,31 +57,22 @@ export default function Signup() {
   const emailError = !trimmedEmail
     ? 'Enter your institutional email address.'
     : !emailFormatValid
-    ? 'Enter a valid institutional email address.'
-    : !emailDomainValid
-    ? 'Registration restricted: Only institutional email addresses ending with @unigoa.ac.in are permitted.'
-    : '';
+      ? 'Enter a valid institutional email address.'
+      : !emailDomainValid
+        ? 'Registration restricted: Only institutional email addresses are permitted.'
+        : '';
   const nameError = name.trim() ? '' : 'Enter your full name.';
   const passwordError = password.length >= 8 ? '' : 'Use at least eight characters.';
 
-  const rollNumberError = accountType === 'student' && !rollNumber.trim() ? 'Student roll number is compulsory.' : '';
+  const courseError = accountType === 'student' && !selectedCourse ? 'Choose your course.' : '';
+  const yearError = accountType === 'student' && selectedCourse && !year ? 'Choose your year.' : '';
+  const rollNumberError = accountType === 'student' && !rollNumber.trim() ? 'Enter your roll number.' : '';
 
   async function signup() {
     if (pending.current || catalogState !== 'ready' || accountCreated) return;
     setError('');
     setShowValidation(true);
-    if (nameError || emailError || passwordError) return;
-
-    if (accountType === 'student') {
-      if (!selectedCourse || !year) {
-        setError('Select your course and year.');
-        return;
-      }
-      if (!rollNumber.trim()) {
-        setError('Student roll number is compulsory.');
-        return;
-      }
-    }
+    if (nameError || emailError || passwordError || courseError || yearError || rollNumberError) return;
 
     pending.current = true;
     setBusy(true);
@@ -89,18 +80,18 @@ export default function Signup() {
       const credentials = { email: email.trim(), password };
       const body = accountType === 'student'
         ? {
-            ...credentials,
-            account_type: 'student',
-            full_name: name.trim(),
-            course_id: selectedCourse!.id,
-            year,
-            roll_number: rollNumber.trim() || undefined,
-          }
+          ...credentials,
+          account_type: 'student',
+          full_name: name.trim(),
+          course_id: selectedCourse!.id,
+          year,
+          roll_number: rollNumber.trim() || undefined,
+        }
         : {
-            ...credentials,
-            account_type: accountType,
-            full_name: name.trim(),
-          };
+          ...credentials,
+          account_type: accountType,
+          full_name: name.trim(),
+        };
 
       const { data, error: registrationError } = await supabase.functions.invoke<{ ok: true }>('register-user', { body });
       if (registrationError instanceof FunctionsHttpError) {
@@ -144,11 +135,11 @@ export default function Signup() {
 
         <Field label="Full name" error={showValidation ? nameError : undefined} value={name} onChangeText={setName} autoComplete="name" maxLength={160} editable={!busy} />
         <Field
-          label="Institutional Email (@unigoa.ac.in)"
+          label="Institutional Email"
           error={showValidation ? emailError : undefined}
           value={email}
           onChangeText={setEmail}
-          placeholder="yourname@unigoa.ac.in"
+          placeholder="Email"
           keyboardType="email-address"
           autoCapitalize="none"
           autoComplete="email"
@@ -164,7 +155,7 @@ export default function Signup() {
 
         {catalogState === 'ready' && accountType === 'student' && <>
           <FormMessage message="Students activate immediately upon registration." />
-          <Options label="Course">
+          <Options label="Course" error={showValidation ? courseError : undefined}>
             {courses.map(({ id, name: label }) => (
               <Option key={id} label={label} selected={course === id} onPress={() => {
                 if (course !== id) { setCourse(id); setYear(undefined); }
@@ -173,7 +164,7 @@ export default function Signup() {
           </Options>
           {selectedCourse && (
             <>
-              <Options label="Year">
+              <Options label="Year" error={showValidation ? yearError : undefined}>
                 {Array.from({ length: maxYears }, (_, index) => index + 1).map((value) => (
                   <Option key={value} label={yearLabel(value)} selected={year === value} onPress={() => setYear(value)} />
                 ))}

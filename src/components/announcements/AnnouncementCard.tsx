@@ -114,9 +114,9 @@ export function AnnouncementCard({ notice, category, publisher, updatedBy, attac
 }
 
 export const styles = StyleSheet.create({
-  featured: { backgroundColor: colors.pastelLavender },
+  featured: { borderLeftWidth: 3, borderLeftColor: colors.action },
   selected: { borderWidth: layout.hairline, borderColor: colors.brandPrimary },
-  featuredTitle: { fontSize: 26 },
+  featuredTitle: { fontSize: 20 },
   cardHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   cardContent: { flex: 1, gap: spacing.xs },
   categoryBadge: { width: layout.minHitTarget, height: layout.minHitTarget, borderRadius: layout.pillRadius,

@@ -119,7 +119,7 @@ export default function Calendar() {
       <View style={[formStyles.panel, { paddingVertical: 8 }]}>
         <View style={[cardStyles.line, { justifyContent: 'space-between' }]}>
           <Text style={formStyles.label}>Weekly Academic Schedule</Text>
-          <Link href={"/timetable/index" as any} style={formStyles.link}>
+          <Link href="/timetable" style={formStyles.link}>
             View Day-Wise Timetables →
           </Link>
         </View>

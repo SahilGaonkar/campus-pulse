@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import { Modal, ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import type { CourseType, SubjectCredits } from '../../lib/database.types';
 import { colors, spacing } from '../../theme/tokens';
-import { Field, Option, Options, Submit, formStyles } from '../ui/Form';
+import { Field, Option, Options, formStyles } from '../ui/Form';
+import { Dialog } from '../ui/Dialog';
 
 export const MARKS_PER_CREDIT = 25;
 export const defaultCredits = { type: 'theory', theory: '4', lab: '0' } as const;
@@ -65,14 +66,5 @@ export function ClassroomCredits({ value, onChange, busy }: {
 export function ClassroomModal({ title, busy, onClose, children }: {
   title: string; busy: boolean; onClose: () => void; children: ReactNode;
 }) {
-  return <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { if (!busy) onClose(); }}>
-    <ScrollView style={{ backgroundColor: colors.bgSurface }} contentContainerStyle={{ padding: spacing.lg, paddingTop: 52 }}
-      keyboardShouldPersistTaps="handled">
-      <View style={formStyles.panel}>
-        <Text accessibilityRole="header" style={formStyles.subheading}>{title}</Text>
-        {children}
-        <Submit label="Close" disabled={busy} onPress={onClose} />
-      </View>
-    </ScrollView>
-  </Modal>;
+  return <Dialog title={title} busy={busy} onClose={onClose} appearance="light">{children}</Dialog>;
 }

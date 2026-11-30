@@ -12,6 +12,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { SkeletonCards } from '../components/ui/Skeleton';
 import { FormMessage, Submit } from '../components/ui/Form';
+import { errorMessage } from '../lib/campus';
 import { supabase } from '../lib/supabase';
 import { AuthProvider, useAuth } from '../providers/AuthProvider';
 import { useReducedMotion } from '../theme/motion';
@@ -67,12 +68,30 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
 }
 
 function RootRoutes({ session, error, refreshProfile }: Pick<ReturnType<typeof useAuth>, 'session' | 'error' | 'refreshProfile'>) {
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+
   if (error) {
     return (
       <SafeAreaView style={styles.center}>
         <FormMessage error message="CampusPulse could not load your profile." />
-        <Submit label="Retry" onPress={refreshProfile} />
-        <Submit label="Sign out" onPress={() => { void supabase.auth.signOut({ scope: 'local' }); }} />
+        {signOutError && <FormMessage error message={signOutError} />}
+        <Submit label="Retry" disabled={signingOut} onPress={() => {
+          setSignOutError(null);
+          refreshProfile();
+        }} />
+        <Submit label={signingOut ? 'Signing out…' : 'Sign out'} disabled={signingOut} onPress={async () => {
+          setSigningOut(true);
+          setSignOutError(null);
+          try {
+            const { error: failure } = await supabase.auth.signOut({ scope: 'local' });
+            if (failure) throw failure;
+          } catch (failure) {
+            setSignOutError(errorMessage(failure));
+          } finally {
+            setSigningOut(false);
+          }
+        }} />
       </SafeAreaView>
     );
   }
@@ -84,6 +103,8 @@ function RootRoutes({ session, error, refreshProfile }: Pick<ReturnType<typeof u
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="announcement/[id]" />
         <Stack.Screen name="announcement/editor" />
+        <Stack.Screen name="timetable/index" />
+        <Stack.Screen name="classrooms/index" />
       </Stack.Protected>
     </Stack>
   );

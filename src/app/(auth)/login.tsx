@@ -5,6 +5,7 @@ import { Text } from 'react-native';
 import { BouncyPressable } from '../../components/ui/BouncyPressable';
 import { Field, FormMessage, Option, Options, Submit, formStyles } from '../../components/ui/Form';
 import { supabase } from '../../lib/supabase';
+import { errorMessage } from '../../lib/campus';
 import { CampusScreen } from '../../components/ui/CampusScreen';
 
 export default function Login() {
@@ -21,10 +22,10 @@ export default function Login() {
   const emailError = !trimmedEmail
     ? 'Enter your institutional email address.'
     : !emailFormatValid
-    ? 'Enter a valid institutional email address.'
-    : !emailDomainValid
-    ? 'Access restricted: Only institutional email addresses ending with @unigoa.ac.in are permitted.'
-    : '';
+      ? 'Enter a valid institutional email address.'
+      : !emailDomainValid
+        ? 'Access restricted: Only institutional email addresses are permitted.'
+        : '';
   const passwordError = password ? '' : 'Enter your password.';
 
   async function signIn() {
@@ -38,7 +39,7 @@ export default function Login() {
       const result = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (result.error) throw result.error;
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Sign-in could not be completed. Try again.');
+      setError(errorMessage(failure, 'Could not sign in. Please try again.'));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -48,13 +49,13 @@ export default function Login() {
   return (
     <CampusScreen auth title="Sign in" description="Campus announcements, subject classrooms, deadlines, and answers in one place.">
       <Field
-        label="Institutional Email (@unigoa.ac.in)"
+        label="Institutional Email"
         error={showValidation ? emailError : undefined}
         value={email}
         onChangeText={setEmail}
         autoCapitalize="none"
         autoComplete="email"
-        placeholder="yourname@unigoa.ac.in"
+        placeholder="Email"
         keyboardType="email-address"
         editable={!busy}
       />

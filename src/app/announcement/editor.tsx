@@ -91,6 +91,11 @@ function Composer({ notice, categories, departments, courses, scheduleItems, pub
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [attachmentError, setAttachmentError] = useState('');
+  const [showValidation, setShowValidation] = useState(false);
+  const titleError = title.trim() ? '' : 'Enter a title.';
+  const bodyError = body.trim() ? '' : 'Enter the announcement details.';
+  const categoryError = category ? '' : 'Choose a category.';
 
   const isHoliday = categories.find((c) => c.id === category)?.slug === 'holidays';
   const isOfficeStaff = profile?.role === 'office_staff';
@@ -127,31 +132,30 @@ function Composer({ notice, categories, departments, courses, scheduleItems, pub
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
-    setError('');
+    setAttachmentError('');
     try {
       const picked = await pickDocuments({ multiple: true });
       if (!picked.length) return;
-      if (picked.some((asset) => (asset.size ?? 0) > limit)) throw new Error('Each attachment must be 20 MB or smaller.');
+      if (picked.some((asset) => (asset.size ?? 0) > limit)) {
+        setAttachmentError('Choose files that are 20 MB or smaller.');
+        return;
+      }
       setFiles((previous) => [...previous, ...picked.map((asset, index) => ({
         asset, key: Date.now() + '-' + Math.random().toString(36).slice(2) + '-' + index, uploaded: false,
       }))]);
-    } catch (failure) { setError(errorMessage(failure)); }
+    } catch (failure) { setAttachmentError(errorMessage(failure, 'Could not open the file picker. Please try again.')); }
     finally { busyRef.current = false; setBusy(false); }
   }
 
   async function save() {
     if (busyRef.current) return;
     setError('');
+    setShowValidation(true);
     if (!committed.current) {
-      const cleanTitle = title.trim();
-      const cleanBody = body.trim();
-      if (!cleanTitle || !cleanBody || !category) {
-        setError('Enter a title and body, and choose a category.');
-        return;
-      }
+      if (titleError || bodyError || categoryError) return;
       if (draftConflicts.length > 0 && !confirmConflict) {
         setConfirmConflict(true);
-        setError('Batch-time conflict detected! Review the conflicting notice(s) below and press Publish again to proceed.');
+        setError('Review the overlapping notices before confirming publication.');
         return;
       }
     }
@@ -213,8 +217,9 @@ function Composer({ notice, categories, departments, courses, scheduleItems, pub
       }
       router.replace({ pathname: '/announcement/[id]', params: { id } });
     } catch (failure) {
-      const prefix = committed.current ? 'Announcement saved. Attachment processing stopped. ' : '';
-      setError(prefix + errorMessage(failure));
+      setError(committed.current
+        ? 'Announcement saved. Some attachments could not be added. Select Retry attachments.'
+        : errorMessage(failure, notice ? 'Could not save your changes. Please try again.' : 'Could not publish the announcement. Please try again.'));
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -225,8 +230,8 @@ function Composer({ notice, categories, departments, courses, scheduleItems, pub
     <View style={formStyles.panel}>
       <FormMessage message="General campus & department-wide announcements only. Subject-specific assignments, syllabus, and class updates must be published inside that Subject's Classroom." />
       {!savedId && <>
-        <Field label="Title" value={title} maxLength={200} onChangeText={setTitle} />
-        <Options label="Category">
+        <Field label="Title" value={title} maxLength={200} onChangeText={setTitle} error={showValidation ? titleError : undefined} />
+        <Options label="Category" error={showValidation ? categoryError : undefined}>
           {generalCategories.map(({ id, name }) => <Option key={id} label={name} selected={id === category} onPress={() => setCategory(id)} />)}
         </Options>
         {!lockDepartment && <Option label="All Campus" selected={Object.values(audience).every((value) => value === null)}
@@ -267,7 +272,7 @@ function Composer({ notice, categories, departments, courses, scheduleItems, pub
         {deadlineDate ? (
           <TimePickerField label="Deadline Time" value={deadlineTime} onChange={setDeadlineTime} allowClear={false} />
         ) : null}
-        <Field label="Body" value={body} multiline maxLength={20000} onChangeText={setBody} />
+        <Field label="Body" value={body} multiline maxLength={20000} onChangeText={setBody} error={showValidation ? bodyError : undefined} />
       </>}
       {draftConflicts.length > 0 ? (
         <ConflictAlertBanner
@@ -280,6 +285,7 @@ function Composer({ notice, categories, departments, courses, scheduleItems, pub
         />
       ) : null}
       <Submit label="Attach PDF or file" onPress={() => void pick()} disabled={busy} />
+      {attachmentError ? <FormMessage error message={attachmentError} /> : null}
       {files.map(({ asset, key, uploaded }) => <View key={key} style={{ gap: 8 }}>
         <Text style={formStyles.body}>{asset.name}</Text>
         {!uploaded && <Submit label="Remove file" disabled={busy}

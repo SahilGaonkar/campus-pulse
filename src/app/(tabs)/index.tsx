@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useBreakpoint } from '../../components/layout/useBreakpoint';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import AnnouncementDetail from '../announcement/[id]';
 import { AnnouncementCard, styles as cardStyles } from '../../components/announcements/AnnouncementCard';
@@ -46,8 +47,8 @@ function getDateGroup(timestamp: string): DateGroup {
 }
 
 export default function Feed() {
-  const { width } = useWindowDimensions();
-  const split = Platform.OS === 'web' && width >= layout.inspectorBreakpoint;
+  const { breakpoint } = useBreakpoint();
+  const split = Platform.OS === 'web' && breakpoint === 'desktop';
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const { profile } = useAuth();
   const userId = profile?.id;
@@ -120,11 +121,11 @@ export default function Feed() {
   const feed = (
     <>
       {toast && <Animated.View entering={FadeIn.duration(160)} style={formStyles.panel}><FormMessage message={toast} /></Animated.View>}
+      <Field label="Search notices" placeholder="Title, notice text or room" value={input} onChangeText={setInput} maxLength={160} />
       <Options label="Feed audience">
         <Option label="My Course Only" selected={personal} onPress={() => setPersonal(true)} />
         <Option label="All Campus" selected={!personal} onPress={() => setPersonal(false)} />
       </Options>
-      <Field label="Search notices" placeholder="Title, notice text or room" value={input} onChangeText={setInput} maxLength={160} />
       {(!loading || data) && <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Option label="All" selected={!category} onPress={() => setCategory('')} />
@@ -218,8 +219,6 @@ const styles = StyleSheet.create({
     fontFamily: typography.heading,
     fontSize: 14,
     color: colors.inkSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   dateHeaderLine: {
     flex: 1,

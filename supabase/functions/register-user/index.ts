@@ -35,7 +35,7 @@ Deno.serve(async (request) => {
     || typeof full_name !== 'string' || !full_name.trim() || full_name.trim().length > 160
     || !['student', 'faculty', 'office_staff'].includes(accountType)
   ) {
-    return json({ error: 'Check your details. Only university email addresses ending with @unigoa.ac.in are allowed.' }, 400);
+    return json({ error: 'Check your details. Only university email addresses are allowed.' }, 400);
   }
 
   const url = Deno.env.get('SUPABASE_URL');

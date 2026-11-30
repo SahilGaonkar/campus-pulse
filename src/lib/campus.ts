@@ -67,7 +67,7 @@ export function useCampusData<T>(
       setData(result);
       setError('');
     }).catch((failure: unknown) => {
-      if (!next.signal.aborted) setError(errorMessage(failure));
+      if (!next.signal.aborted) setError(errorMessage(failure, 'Could not load this information. Please try again.'));
     }).finally(() => {
       if (!next.signal.aborted) setLoading(false);
     });
@@ -108,9 +108,13 @@ export function useCampusData<T>(
   return { data, error, loading, refresh, subscribed };
 }
 
-export function errorMessage(error: unknown) {
-  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') return error.message;
-  return 'Something went wrong. Please try again.';
+export function errorMessage(error: unknown, fallback = 'Something went wrong. Please try again.') {
+  if (error && typeof error === 'object' && 'code' in error) {
+    if (error.code === '42501') return 'You do not have permission to do this.';
+    if (error.code === 'invalid_credentials') return 'Check your email and password and try again.';
+    if (error.code === 'over_request_rate_limit') return 'Too many attempts. Wait a moment and try again.';
+  }
+  return fallback;
 }
 
 export function rows<T>({ data, error }: { data: T | null; error: { message: string } | null }): T {
@@ -212,7 +216,9 @@ const campusDayFormatter = new Intl.DateTimeFormat('en-CA', {
 
 export function campusDay(value: string | Date) {
   const parts = campusDayFormatter.formatToParts(new Date(value));
-  return ['year', 'month', 'day'].map((part) => parts.find(({ type }) => type === part)?.value).join('-');
+  return ['year', 'month', 'day'].map((part) =>
+    parts.find(({ type }) => type === part)?.value.padStart(part === 'year' ? 4 : 2, '0'),
+  ).join('-');
 }
 
 export function campusTime(value: string | Date) {
