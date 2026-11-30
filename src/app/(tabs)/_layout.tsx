@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 import { PlatformPressable, useLinkBuilder } from 'expo-router/react-navigation';
-import { BookOpen, CalendarDays, LayoutList, MessageSquare, PencilLine, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react-native';
+import { Bell, BookOpen, CalendarDays, LayoutList, MessageSquare, PencilLine, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react-native';
 import { isValidElement, useEffect, useState } from 'react';
 import { Image, Keyboard, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
@@ -13,6 +13,7 @@ import { colors, layout, shadows, spacing, typography } from '../../theme/tokens
 
 const tabs = new Map<string, { label: string; icon: LucideIcon }>([
   ['index', { label: 'Feed', icon: LayoutList }],
+  ['updates', { label: 'Updates', icon: Bell }],
   ['subjects', { label: 'Subjects', icon: BookOpen }],
   ['calendar', { label: 'Calendar', icon: CalendarDays }],
   ['queries', { label: 'Queries', icon: MessageSquare }],
@@ -135,6 +136,7 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" />
+      <Tabs.Screen name="updates" />
       <Tabs.Protected guard={Boolean(profile && profile.role !== 'office_staff')}>
         <Tabs.Screen name="subjects" />
       </Tabs.Protected>

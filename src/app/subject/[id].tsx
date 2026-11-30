@@ -722,27 +722,23 @@ export default function SubjectHub() {
 
     return (
       <View key={post.id} style={formStyles.panel}>
-        <View style={cardStyles.line}>
-          <Text style={cardStyles.pill}>{post.post_type.toUpperCase()}</Text>
-          {post.is_edited ? (
-            <Text style={[cardStyles.pill, { backgroundColor: statusColors.updated.background, color: statusColors.updated.text, fontWeight: '700' }]}>
-              EDITED
-            </Text>
-          ) : null}
-          <Text style={cardStyles.meta}>{new Date(post.created_at).toLocaleDateString()}</Text>
-        </View>
-
-        {/* Change alert pill for students when post has been edited */}
-        {post.is_edited && post.last_change_summary ? (
-          <View style={{ backgroundColor: statusColors.updated.background, borderWidth: 1, borderColor: statusColors.updated.text + '40', borderRadius: layout.controlRadius, padding: spacing.xs, marginVertical: 4 }}>
-            <Text style={[formStyles.label, { fontSize: 12, color: statusColors.updated.text }]}>
-              Notice: This {post.post_type} was edited by instructor
-            </Text>
-            <Text style={[formStyles.body, { fontSize: 12, color: colors.inkPrimary }]}>
-              Changes: {post.last_change_summary}
-            </Text>
+        <View style={[cardStyles.line, { justifyContent: 'space-between' }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text style={cardStyles.pill}>{post.post_type.toUpperCase()}</Text>
+            {post.is_edited ? (
+              <Text style={[cardStyles.pill, { backgroundColor: statusColors.updated.background, color: statusColors.updated.text, fontWeight: '700' }]}>
+                EDITED
+              </Text>
+            ) : null}
+            <Text style={cardStyles.meta}>{new Date(post.created_at).toLocaleDateString()}</Text>
           </View>
-        ) : null}
+          {post.deadline_at ? (
+            <CountdownTimer
+              deadlineAt={post.deadline_at}
+              compact
+            />
+          ) : null}
+        </View>
 
         <Text style={formStyles.subheading}>{post.title}</Text>
         <Text style={formStyles.body}>{post.body}</Text>
@@ -761,14 +757,6 @@ export default function SubjectHub() {
               <Text style={cardStyles.pill}>Due {new Date(post.deadline_at).toLocaleString()}</Text>
             ) : null}
           </View>
-        ) : null}
-
-        {/* Live Countdown Timer for assignment or deadline */}
-        {post.deadline_at ? (
-          <CountdownTimer
-            deadlineAt={post.deadline_at}
-            label={post.post_type === 'assignment' ? 'Assignment Submission Deadline' : `${post.post_type.toUpperCase()} Deadline`}
-          />
         ) : null}
 
         {/* Published Attachments */}

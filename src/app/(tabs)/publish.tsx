@@ -23,7 +23,7 @@ export default function Publish() {
         <FormMessage message="General campus & department-wide announcements. For subject-specific updates and assignments, publish inside your Subject Classroom." />
         <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
           <Link href="/announcement/editor" style={formStyles.link}>Create general announcement</Link>
-          <Link href="/timetable/index" style={[formStyles.link, { color: colors.brandPrimary }]}>Manage Course Timetables →</Link>
+          <Link href="/timetable" style={[formStyles.link, { color: colors.brandPrimary }]}>Manage Course Timetables →</Link>
         </View>
         {loading && <SkeletonCards />}
         {(message || error) && <FormMessage error message={message || error} />}

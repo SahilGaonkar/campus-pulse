@@ -49,12 +49,20 @@ export function AnnouncementCard({ notice, category, publisher, attachments, sav
           </View>
         )}
         <View style={styles.cardContent}>
-          <View style={styles.line}>
-            <Text style={[styles.pill, {
-              backgroundColor: featured ? colors.bgSurface : status.background,
-              color: status.text,
-            }]}>{notice.status.toUpperCase()}</Text>
-            {category && <Text style={styles.meta}>{category}</Text>}
+          <View style={[styles.line, { justifyContent: 'space-between' }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <Text style={[styles.pill, {
+                backgroundColor: featured ? colors.bgSurface : status.background,
+                color: status.text,
+              }]}>{notice.status.toUpperCase()}</Text>
+              {category && <Text style={styles.meta}>{category}</Text>}
+            </View>
+            {showDeadline ? (
+              <CountdownTimer
+                deadlineAt={notice.deadline_at}
+                compact
+              />
+            ) : null}
           </View>
           {staticTitle ? <Text style={titleStyle}>{notice.title}</Text> : onOpen ? (
             <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onOpen}>
@@ -78,13 +86,6 @@ export function AnnouncementCard({ notice, category, publisher, attachments, sav
                 )
               )}
             </View>
-          )}
-          {showDeadline && (
-            <CountdownTimer
-              deadlineAt={notice.deadline_at}
-              compact
-              label={category ? `${category} Deadline` : 'Deadline'}
-            />
           )}
           {notice.status === 'updated' && notice.last_change_summary &&
             <Text style={styles.meta}>{notice.last_change_summary.split('; ')[0]}</Text>}

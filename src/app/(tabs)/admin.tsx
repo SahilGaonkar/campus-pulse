@@ -311,7 +311,7 @@ export default function Admin() {
                 Manage Users ({data.users.length})
               </Text>
             </BouncyPressable>
-            <Link href="/timetable/index" style={[formStyles.link, { alignSelf: 'center', fontSize: 13 }]}>
+            <Link href="/timetable" style={[formStyles.link, { alignSelf: 'center', fontSize: 13 }]}>
               Timetable Management →
             </Link>
             <Link href="/publish" style={[formStyles.link, { alignSelf: 'center', fontSize: 13 }]}>
