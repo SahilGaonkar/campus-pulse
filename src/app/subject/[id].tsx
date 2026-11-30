@@ -104,6 +104,11 @@ export default function SubjectHub() {
   const [deadlineTime, setDeadlineTime] = useState('23:59');
   const [pendingAttachments, setPendingAttachments] = useState<DocumentPicker.DocumentPickerAsset[]>([]);
   const [confirmConflict, setConfirmConflict] = useState(false);
+  const [assignmentAudienceMode, setAssignmentAudienceMode] = useState<'all' | 'custom'>('all');
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+
+  // Assignment submission status filter ('all' | 'submitted' | 'unsubmitted')
+  const [assignmentSubmissionFilter, setAssignmentSubmissionFilter] = useState<'all' | 'submitted' | 'unsubmitted'>('all');
 
   // Grading & Private Feedback state for Faculty (Separated)
   const [gradingSubmissionId, setGradingSubmissionId] = useState<string | null>(null);
@@ -300,6 +305,11 @@ export default function SubjectHub() {
         ? new Date(`${deadlineDate}T${deadlineTime || '23:59'}:00+05:30`).toISOString()
         : null;
 
+      const targetStudents =
+        postType === 'assignment' && assignmentAudienceMode === 'custom' && selectedStudentIds.length > 0
+          ? selectedStudentIds
+          : null;
+
       const { data: createdPost, error: insertError } = await supabase
         .from('subject_posts')
         .insert({
@@ -313,6 +323,7 @@ export default function SubjectHub() {
           location: location.trim() || null,
           deadline_at: deadlineAt,
           max_marks: postType === 'assignment' && postMaxMarks ? Number(postMaxMarks) : null,
+          target_student_ids: targetStudents,
         })
         .select('*')
         .single();
@@ -354,6 +365,8 @@ export default function SubjectHub() {
       setDeadlineDate('');
       setDeadlineTime('23:59');
       setPendingAttachments([]);
+      setAssignmentAudienceMode('all');
+      setSelectedStudentIds([]);
       setConfirmConflict(false);
       setShowComposer(false);
       setToast('Published to classroom and synced to student calendars!');
@@ -1039,15 +1052,76 @@ export default function SubjectHub() {
                     <TimePickerField label="Deadline Time" value={deadlineTime} onChange={setDeadlineTime} allowClear={false} />
                   ) : null}
                   {postType === 'assignment' ? (
-                    <Field
-                      label="Maximum Marks / Total Score *"
-                      placeholder="e.g. 50, 100"
-                      value={postMaxMarks}
-                      onChangeText={setPostMaxMarks}
-                      keyboardType="numeric"
-                      maxLength={6}
-                      editable={!busy}
-                    />
+                    <>
+                      <Field
+                        label="Maximum Marks / Total Score *"
+                        placeholder="e.g. 50, 100"
+                        value={postMaxMarks}
+                        onChangeText={setPostMaxMarks}
+                        keyboardType="numeric"
+                        maxLength={6}
+                        editable={!busy}
+                      />
+
+                      {/* Assignment Audience: Everyone vs Manually Selected Students */}
+                      <Options label="Assign To">
+                        <Option
+                          label={`All Enrolled Students (${data.enrollments.length})`}
+                          selected={assignmentAudienceMode === 'all'}
+                          onPress={() => {
+                            setAssignmentAudienceMode('all');
+                            setSelectedStudentIds([]);
+                          }}
+                        />
+                        <Option
+                          label={`Manually Select Students (${selectedStudentIds.length})`}
+                          selected={assignmentAudienceMode === 'custom'}
+                          onPress={() => setAssignmentAudienceMode('custom')}
+                        />
+                      </Options>
+
+                      {assignmentAudienceMode === 'custom' ? (
+                        <View style={{ backgroundColor: colors.bgSurface, borderWidth: 1, borderColor: '#D1D5DB', borderRadius: layout.controlRadius, padding: spacing.sm, gap: spacing.xs }}>
+                          <Text style={[formStyles.label, { fontSize: 13 }]}>Select Students for this Assignment:</Text>
+                          {data.enrollments.length === 0 ? (
+                            <Text style={[formStyles.body, { fontStyle: 'italic', color: colors.inkSecondary }]}>No students enrolled yet.</Text>
+                          ) : (
+                            data.enrollments.map((enr) => {
+                              const studentName = peopleMap.get(enr.student_id) ?? enr.student_id;
+                              const isSelected = selectedStudentIds.includes(enr.student_id);
+                              return (
+                                <BouncyPressable
+                                  key={enr.student_id}
+                                  onPress={() => {
+                                    if (isSelected) {
+                                      setSelectedStudentIds((prev) => prev.filter((id) => id !== enr.student_id));
+                                    } else {
+                                      setSelectedStudentIds((prev) => [...prev, enr.student_id]);
+                                    }
+                                  }}
+                                  style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    paddingVertical: 6,
+                                    paddingHorizontal: 8,
+                                    borderRadius: 8,
+                                    backgroundColor: isSelected ? colors.pastelLavender : 'transparent',
+                                  }}
+                                >
+                                  <Text style={[formStyles.body, { fontWeight: isSelected ? '700' : '400', color: colors.inkPrimary }]}>
+                                    {studentName}
+                                  </Text>
+                                  <Text style={[cardStyles.pill, isSelected ? { backgroundColor: colors.brandPrimary, color: colors.bgSurface } : { backgroundColor: colors.bgSubtle, color: colors.inkSecondary }]}>
+                                    {isSelected ? '✓ Assigned' : '+ Add'}
+                                  </Text>
+                                </BouncyPressable>
+                              );
+                            })
+                          )}
+                        </View>
+                      ) : null}
+                    </>
                   ) : null}
 
                   {/* Attachment selector */}
@@ -1569,10 +1643,42 @@ export default function SubjectHub() {
                 : 'Your submission history and status for coursework in this subject.'}
             </Text>
 
+            {/* Simple Filter: All vs Submitted vs Unsubmitted */}
+            <View style={{ marginTop: spacing.xs }}>
+              <Options label="Filter by Submission Status">
+                <Option
+                  label="All Assignments"
+                  selected={assignmentSubmissionFilter === 'all'}
+                  onPress={() => setAssignmentSubmissionFilter('all')}
+                />
+                <Option
+                  label="Submitted"
+                  selected={assignmentSubmissionFilter === 'submitted'}
+                  onPress={() => setAssignmentSubmissionFilter('submitted')}
+                />
+                <Option
+                  label="Pending / Unsubmitted"
+                  selected={assignmentSubmissionFilter === 'unsubmitted'}
+                  onPress={() => setAssignmentSubmissionFilter('unsubmitted')}
+                />
+              </Options>
+            </View>
+
             {assignmentPosts.length === 0 ? (
               <FormMessage message="No assignments have been posted in this classroom yet." />
             ) : isOwner ? (
-              assignmentPosts.map((assign) => {
+              assignmentPosts
+                .filter((assign) => {
+                  const subsForAssign = data.submissions.filter((s) => s.post_id === assign.id);
+                  if (assignmentSubmissionFilter === 'submitted') {
+                    return subsForAssign.length > 0;
+                  }
+                  if (assignmentSubmissionFilter === 'unsubmitted') {
+                    return subsForAssign.length < data.enrollments.length;
+                  }
+                  return true;
+                })
+                .map((assign) => {
                 const subsForAssign = data.submissions.filter((s) => s.post_id === assign.id);
                 const isDeadlinePassed = assign.deadline_at && new Date(assign.deadline_at).getTime() < Date.now();
 
@@ -1597,7 +1703,14 @@ export default function SubjectHub() {
                           No students enrolled yet.
                         </Text>
                       ) : (
-                        data.enrollments.map((enr) => {
+                        data.enrollments
+                          .filter((enr) => {
+                            const sub = subsForAssign.find((s) => s.student_id === enr.student_id);
+                            if (assignmentSubmissionFilter === 'submitted') return Boolean(sub);
+                            if (assignmentSubmissionFilter === 'unsubmitted') return !sub;
+                            return true;
+                          })
+                          .map((enr) => {
                           const sub = subsForAssign.find((s) => s.student_id === enr.student_id);
                           const studentName = peopleMap.get(enr.student_id) ?? enr.student_id;
                           const isLate = Boolean(sub && assign.deadline_at && new Date(sub.submitted_at).getTime() > new Date(assign.deadline_at).getTime());
@@ -1649,7 +1762,14 @@ export default function SubjectHub() {
                 );
               })
             ) : (
-              assignmentPosts.map((assign) => {
+              assignmentPosts
+                .filter((assign) => {
+                  const mySub = profile ? data.submissions.find((s) => s.post_id === assign.id && s.student_id === profile.id) : null;
+                  if (assignmentSubmissionFilter === 'submitted') return Boolean(mySub);
+                  if (assignmentSubmissionFilter === 'unsubmitted') return !mySub;
+                  return true;
+                })
+                .map((assign) => {
                 const mySub = profile ? data.submissions.find((s) => s.post_id === assign.id && s.student_id === profile.id) : null;
                 const isDeadlinePassed = assign.deadline_at && new Date(assign.deadline_at).getTime() < Date.now();
                 const isLate = Boolean(mySub && assign.deadline_at && new Date(mySub.submitted_at).getTime() > new Date(assign.deadline_at).getTime());

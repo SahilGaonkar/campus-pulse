@@ -76,6 +76,7 @@ export type SubjectPost = {
   location: string | null;
   deadline_at: string | null;
   max_marks?: number | null;
+  target_student_ids?: string[] | null;
   is_edited?: boolean;
   last_change_summary?: string | null;
   created_at: string;
