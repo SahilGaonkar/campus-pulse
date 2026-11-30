@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { styles as cardStyles } from '../../components/announcements/AnnouncementCard';
+import { ClassroomCredits, ClassroomModal, defaultCredits, parseCredits, type CreditDraft } from '../../components/subjects/ClassroomCredits';
 import { BouncyPressable } from '../../components/ui/BouncyPressable';
 import { CampusScreen } from '../../components/ui/CampusScreen';
 import { Field, FormMessage, Option, Options, Submit, formStyles } from '../../components/ui/Form';
@@ -36,6 +37,7 @@ export default function Subjects() {
   const [courseFilter, setCourseFilter] = useState<string>('');
   const [semesterFilter, setSemesterFilter] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
+  const [credits, setCredits] = useState<CreditDraft>(defaultCredits);
   const [title, setTitle] = useState('');
   const [code, setCode] = useState('');
   const [courseId, setCourseId] = useState('');
@@ -93,6 +95,8 @@ export default function Subjects() {
 
   async function handleCreateSubject() {
     if (!profile || !verifiedStaff || busy) return;
+    const creditValues = parseCredits(credits);
+    if (!creditValues) return;
     if (!title.trim() || !code.trim() || !effectiveCourseId) {
       setError('Enter a subject title, subject code, and course.');
       return;
@@ -103,6 +107,7 @@ export default function Subjects() {
       const { data: created, error: insertError } = await supabase
         .from('subjects')
         .insert({
+          ...creditValues,
           code: code.trim().toUpperCase(),
           title: title.trim(),
           course_id: effectiveCourseId,
@@ -115,6 +120,7 @@ export default function Subjects() {
       if (insertError) throw insertError;
       setTitle('');
       setCode('');
+      setCredits(defaultCredits);
       setCreating(false);
       setToast(`Classroom created! Join code: ${created.join_code}`);
       refresh();
@@ -156,7 +162,7 @@ export default function Subjects() {
   return (
     <CampusScreen title="Subjects">
       {toast ? <View style={styles.toastBanner}><FormMessage message={toast} /></View> : null}
-      {(error || loadError) ? <FormMessage error message={error || loadError} /> : null}
+      {((!creating && error) || loadError) ? <FormMessage error message={(!creating && error) || loadError} /> : null}
 
       {isFacultyOrAdmin && !verifiedStaff ? (
         <FormMessage message="Pending Admin Verification — you can create and manage subject classrooms once an administrator approves your staff request." />
@@ -167,15 +173,16 @@ export default function Subjects() {
           <View style={styles.headerRow}>
             <Text style={formStyles.subheading}>Faculty Classrooms</Text>
             <BouncyPressable
-              onPress={() => setCreating((prev) => !prev)}
+              onPress={() => { setError(''); setCreating(true); }}
               style={styles.actionPill}
             >
               <Plus size={16} color={colors.bgSurface} />
-              <Text style={styles.actionPillText}>{creating ? 'Close' : 'Create Classroom'}</Text>
+              <Text style={styles.actionPillText}>Create Classroom</Text>
             </BouncyPressable>
           </View>
           {creating ? (
-            <View style={{ gap: spacing.sm }}>
+            <ClassroomModal title="Create Classroom" busy={busy} onClose={() => { setCreating(false); setError(''); }}>
+              {error ? <FormMessage error message={error} /> : null}
               <Field label="Subject Title" placeholder="e.g. Statistical Machine Learning" value={title} onChangeText={setTitle} maxLength={160} editable={!busy} />
               <Field label="Subject Code" placeholder="e.g. MSDS-501" value={code} onChangeText={setCode} autoCapitalize="characters" maxLength={32} editable={!busy} />
               <Options label="Course">
@@ -211,8 +218,9 @@ export default function Subjects() {
                   <Option key={s} label={`Sem ${s}`} selected={s === semester} onPress={() => setSemester(s)} />
                 ))}
               </Options>
-              <Submit label={busy ? 'Creating…' : 'Create Classroom'} disabled={busy} onPress={() => void handleCreateSubject()} />
-            </View>
+              <ClassroomCredits value={credits} onChange={setCredits} busy={busy} />
+              <Submit label={busy ? 'Creating…' : 'Create Classroom'} disabled={busy || !parseCredits(credits)} onPress={() => void handleCreateSubject()} />
+            </ClassroomModal>
           ) : (
             <Text style={formStyles.body}>
               Create a classroom to auto-generate a shareable join code. All subject announcements, assignments, and discussions stay inside the classroom.

@@ -42,7 +42,24 @@ export type RoleRequest = {
   reviewed_at: string | null;
 };
 
-export type Subject = {
+export type AssessmentTrack = 'theory' | 'lab';
+export type CourseType = AssessmentTrack | 'theory_lab';
+export type SubjectCredits = { course_type: CourseType; theory_credits: number; lab_credits: number };
+export type AssessmentRule = 'best_k_of_n' | 'sum_all';
+export type AssessmentConfig = {
+  id: string; subject_id: string; track: AssessmentTrack; sea_max_marks: number; isa_max_marks: number;
+  isa_rule_type: AssessmentRule; isa_best_k: number; isa_total_n: number; revision: number;
+};
+export type IsaSlot = { id: string; config_id: string; position: number | null; label: string; slot_max_marks: number };
+export type IsaPart = { id: string; config_id: string; slot_id: string; position: number | null; label: string; max_marks: number };
+export type StudentMark = {
+  id: string; config_id: string; student_id: string; subdivision_id: string | null;
+  isa_obtained_marks: number | null; sea_obtained_marks: number | null;
+};
+type AssessmentPartInput = { id?: string; label: string; max: number };
+export type AssessmentSlotInput = AssessmentPartInput & { parts: AssessmentPartInput[] };
+
+export type Subject = SubjectCredits & {
   id: string;
   code: string;
   title: string;
@@ -207,7 +224,11 @@ export type Database = {
       announcement_attachments: Table<Attachment>;
       saved_deadlines: Table<{ user_id: string; announcement_id: string; created_at: string }>;
       student_queries: Table<StudentQuery>;
-      subjects: Table<Subject, Pick<Subject, 'code' | 'title' | 'course_id' | 'year' | 'semester' | 'faculty_id'>>;
+      subjects: Table<Subject, Pick<Subject, 'code' | 'title' | 'course_id' | 'year' | 'semester' | 'faculty_id'> & Partial<SubjectCredits>>;
+      subject_assessment_configs: Table<AssessmentConfig>;
+      subject_isa_slots: Table<IsaSlot>;
+      subject_isa_subdivisions: Table<IsaPart>;
+      student_marks: Table<StudentMark>;
       subject_enrollments: Table<SubjectEnrollment>;
       subject_posts: Table<SubjectPost>;
       subject_post_attachments: Table<SubjectPostAttachment>;
@@ -224,6 +245,16 @@ export type Database = {
       increment_view: { Args: { p_announcement_id: string }; Returns: undefined };
       join_subject_by_code: { Args: { p_join_code: string }; Returns: string };
       regenerate_subject_join_code: { Args: { p_subject_id: string }; Returns: string };
+      save_subject_assessment: {
+        Args: { p_subject_id: string; p_track: AssessmentTrack; p_revision: number; p_sea: number;
+          p_isa: number; p_rule: AssessmentRule; p_best_k: number; p_slots: AssessmentSlotInput[] };
+        Returns: undefined;
+      };
+      save_subject_mark: {
+        Args: { p_config_id: string; p_revision: number; p_student_id: string;
+          p_subdivision_id: string | null; p_score: number | null };
+        Returns: undefined;
+      };
     };
     Enums: { user_role: UserRole };
     CompositeTypes: Record<never, never>;

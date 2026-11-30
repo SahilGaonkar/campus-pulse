@@ -7,6 +7,8 @@ import { Alert, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { styles as cardStyles } from '../../components/announcements/AnnouncementCard';
 import { AttachmentList } from '../../components/announcements/AttachmentList';
 import { ConflictAlertBanner } from '../../components/announcements/ConflictAlertBanner';
+import { ClassroomCredits, ClassroomModal, parseCredits, type CreditDraft } from '../../components/subjects/ClassroomCredits';
+import { SubjectMarks } from '../../components/subjects/SubjectMarks';
 import { BouncyPressable } from '../../components/ui/BouncyPressable';
 import { CampusScreen } from '../../components/ui/CampusScreen';
 import { DatePickerField, TimePickerField } from '../../components/ui/DateTimePickerField';
@@ -54,6 +56,7 @@ const live = [
 type SubjectWorkspaceTab =
   | 'all'
   | 'discussions'
+  | 'marks'
   | 'assignment'
   | 'syllabus'
   | 'exam'
@@ -87,6 +90,9 @@ export default function SubjectHub() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
   const [tab, setTab] = useState<SubjectWorkspaceTab>('all');
+  const [creditDraft, setCreditDraft] = useState<CreditDraft | null>(null);
+  const [creditSaving, setCreditSaving] = useState(false);
+  const [creditError, setCreditError] = useState('');
   const [toast, setToast] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -240,6 +246,23 @@ export default function SubjectHub() {
   const assignmentPosts = data?.posts.filter((p) => p.post_type === 'assignment') ?? [];
   const syllabusPosts = data?.posts.filter((p) => p.post_type === 'syllabus') ?? [];
   const examPosts = data?.posts.filter((p) => p.post_type === 'exam') ?? [];
+
+  async function handleSaveCredits() {
+    if (!subject || !isOwner || !creditDraft || creditSaving) return;
+    const credits = parseCredits(creditDraft);
+    if (!credits) return;
+    setCreditSaving(true);
+    setCreditError('');
+    try {
+      rows(await supabase.from('subjects').update(credits).eq('id', subject.id).select('id').single());
+      setCreditDraft(null);
+      refresh();
+    } catch (failure) {
+      setCreditError(errorMessage(failure));
+    } finally {
+      setCreditSaving(false);
+    }
+  }
 
   async function handleCopyCode() {
     if (!subject) return;
@@ -985,6 +1008,17 @@ export default function SubjectHub() {
         <View style={formStyles.panel}>
           <Text style={cardStyles.meta}>{courseName} · {yearLabel(subject.year)} · Semester {subject.semester}</Text>
           <Text style={formStyles.body}>Instructor: {peopleMap.get(subject.faculty_id) ?? 'Faculty'}</Text>
+          {isOwner && <Option label="Classroom Settings" selected={Boolean(creditDraft)} onPress={() => {
+            setCreditError('');
+            setCreditDraft({ type: subject.course_type, theory: String(subject.theory_credits), lab: String(subject.lab_credits) });
+          }} />}
+          {isOwner && creditDraft && <ClassroomModal title="Classroom Settings" busy={creditSaving}
+            onClose={() => setCreditDraft(null)}>
+            <ClassroomCredits value={creditDraft} busy={creditSaving} onChange={setCreditDraft} />
+            {creditError ? <FormMessage error message={creditError} /> : null}
+            <Submit label={creditSaving ? 'Saving…' : 'Save Classroom Settings'}
+              disabled={creditSaving || !parseCredits(creditDraft)} onPress={() => void handleSaveCredits()} />
+          </ClassroomModal>}
           {isOwner ? (
             <View style={styles.codeBox}>
               <View>
@@ -1009,6 +1043,7 @@ export default function SubjectHub() {
         <Options label="Workspace">
           <Option label="All Stream" selected={tab === 'all'} onPress={() => setTab('all')} />
           <Option label={`Discussions (${data.threads.length})`} selected={tab === 'discussions'} onPress={() => setTab('discussions')} />
+          <Option label="Marks" selected={tab === 'marks'} onPress={() => setTab('marks')} />
           <Option label={`Assignments (${assignmentPosts.length})`} selected={tab === 'assignment'} onPress={() => setTab('assignment')} />
           <Option label={`Syllabus (${syllabusPosts.length})`} selected={tab === 'syllabus'} onPress={() => setTab('syllabus')} />
           <Option label={`Exams (${examPosts.length})`} selected={tab === 'exam'} onPress={() => setTab('exam')} />
@@ -1023,6 +1058,12 @@ export default function SubjectHub() {
             <Option label={`Activity Log (${data.moderationLogs.length})`} selected={tab === 'audit'} onPress={() => setTab('audit')} />
           ) : null}
         </Options>
+
+        {tab === 'marks' && profile && <SubjectMarks key={`${subject.id}:${profile.id}`} subject={subject}
+          canManage={isOwner} studentId={profile.id}
+          roster={data.enrollments.map(({ student_id }) => ({
+            id: student_id, name: peopleMap.get(student_id) ?? student_id,
+          }))} />}
 
         {/* Tab 1: All Stream (Combined view with Composer for Teacher) */}
         {tab === 'all' ? <>
