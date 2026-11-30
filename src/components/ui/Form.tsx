@@ -81,9 +81,9 @@ export const formStyles = StyleSheet.create({
   label: { color: colors.inkPrimary, fontFamily: typography.heading, fontSize: 14 },
   body: { color: colors.inkSecondary, fontFamily: typography.body, fontSize: 14, lineHeight: 22 },
   input: {
-    minHeight: layout.controlHeight, borderWidth: 1.5, borderColor: colors.bgSubtle,
+    minHeight: layout.controlHeight, borderWidth: 1.5, borderColor: '#D1D5DB',
     borderRadius: layout.controlRadius, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs,
-    backgroundColor: colors.bgSubtle, color: colors.inkPrimary, fontFamily: typography.body, fontSize: 16,
+    backgroundColor: '#FFFFFF', color: colors.inkPrimary, fontFamily: typography.body, fontSize: 16,
   },
   inputError: { borderColor: statusColors.expired.text },
   inputFocused: { borderColor: colors.brandPrimary },

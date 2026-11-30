@@ -5,6 +5,7 @@ import type { Announcement } from '../../lib/database.types';
 import { authorityLabels } from '../../lib/conflictDetector';
 import { useAuth } from '../../providers/AuthProvider';
 import { colors, layout, spacing, statusColors, typography } from '../../theme/tokens';
+import { CountdownTimer } from '../ui/CountdownTimer';
 import { formStyles } from '../ui/Form';
 
 const categoryIcons = new Map<string, LucideIcon>([
@@ -77,6 +78,13 @@ export function AnnouncementCard({ notice, category, publisher, attachments, sav
                 )
               )}
             </View>
+          )}
+          {showDeadline && (
+            <CountdownTimer
+              deadlineAt={notice.deadline_at}
+              compact
+              label={category ? `${category} Deadline` : 'Deadline'}
+            />
           )}
           {notice.status === 'updated' && notice.last_change_summary &&
             <Text style={styles.meta}>{notice.last_change_summary.split('; ')[0]}</Text>}

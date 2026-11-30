@@ -10,6 +10,7 @@ import { ConflictAlertBanner } from '../../components/announcements/ConflictAler
 import { BouncyPressable } from '../../components/ui/BouncyPressable';
 import { CampusScreen } from '../../components/ui/CampusScreen';
 import { DatePickerField, TimePickerField } from '../../components/ui/DateTimePickerField';
+import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { Field, FormMessage, Option, Options, Submit, formStyles } from '../../components/ui/Form';
 import { SkeletonCards } from '../../components/ui/Skeleton';
 import {
@@ -760,6 +761,14 @@ export default function SubjectHub() {
               <Text style={cardStyles.pill}>Due {new Date(post.deadline_at).toLocaleString()}</Text>
             ) : null}
           </View>
+        ) : null}
+
+        {/* Live Countdown Timer for assignment or deadline */}
+        {post.deadline_at ? (
+          <CountdownTimer
+            deadlineAt={post.deadline_at}
+            label={post.post_type === 'assignment' ? 'Assignment Submission Deadline' : `${post.post_type.toUpperCase()} Deadline`}
+          />
         ) : null}
 
         {/* Published Attachments */}
@@ -1676,7 +1685,14 @@ export default function SubjectHub() {
                       )}
                     </View>
                     {assign.deadline_at ? (
-                      <Text style={cardStyles.meta}>Deadline: {new Date(assign.deadline_at).toLocaleString()}</Text>
+                      <View style={{ marginTop: 2, gap: 4 }}>
+                        <Text style={cardStyles.meta}>Deadline: {new Date(assign.deadline_at).toLocaleString()}</Text>
+                        <CountdownTimer
+                          deadlineAt={assign.deadline_at}
+                          label="Submission Countdown"
+                          compact
+                        />
+                      </View>
                     ) : null}
 
                     {mySub ? (
@@ -1826,7 +1842,9 @@ const styles = StyleSheet.create({
   },
   closedText: { color: statusColors.expired.text, fontFamily: typography.heading, fontSize: 13 },
   editBox: {
-    backgroundColor: colors.bgSubtle,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#D1D5DB',
     borderRadius: layout.controlRadius,
     padding: spacing.sm,
     gap: spacing.xs,

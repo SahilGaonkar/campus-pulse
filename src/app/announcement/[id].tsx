@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { AnnouncementCard, styles } from '../../components/announcements/AnnouncementCard';
 import { AttachmentList } from '../../components/announcements/AttachmentList';
 import { VersionHistoryTimeline } from '../../components/announcements/VersionHistoryTimeline';
+import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { DetailSkeleton } from '../../components/ui/Skeleton';
 import { CampusScreen } from '../../components/ui/CampusScreen';
 import { FormMessage, formStyles } from '../../components/ui/Form';
@@ -60,6 +61,12 @@ export default function AnnouncementDetail({ noticeId }: { noticeId?: string } =
         )}
         <AnnouncementCard notice={notice} category={categoryName}
           publisher={publisher?.full_name} attachments={data.attachments.length} staticTitle />
+        {notice.deadline_at ? (
+          <CountdownTimer
+            deadlineAt={notice.deadline_at}
+            label={categoryName ? `${categoryName} Deadline Countdown` : 'Deadline Countdown'}
+          />
+        ) : null}
         {deadlinePassed && !isFaculty ? (
           <View style={detailStyles.closedBanner}>
             <Text style={detailStyles.closedText}>Deadline passed — submissions/uploads are closed</Text>
