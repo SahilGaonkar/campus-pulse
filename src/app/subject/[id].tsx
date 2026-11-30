@@ -195,6 +195,7 @@ export default function SubjectHub() {
     profile && subject && (profile.role === 'admin' || (canPublish(profile) && subject.faculty_id === profile.id)),
   );
   const peopleMap = new Map(data?.people.map((p) => [p.id, p.full_name]) ?? []);
+  const personProfilesMap = new Map(data?.people.map((p) => [p.id, p]) ?? []);
   const courseName = subject ? (data?.courses.find((c) => c.id === subject.course_id)?.name ?? 'Course') : '';
 
   const schedulePool = subject && data
@@ -1095,14 +1096,39 @@ export default function SubjectHub() {
               <FormMessage message="No students have joined with the classroom code yet." />
             ) : (
               data.enrollments.map((enrollment) => {
-                const studentName = peopleMap.get(enrollment.student_id) ?? enrollment.student_id;
+                const person = personProfilesMap.get(enrollment.student_id);
+                const studentName = person?.full_name ?? peopleMap.get(enrollment.student_id) ?? enrollment.student_id;
                 const isReporting = reportingStudentId === enrollment.student_id;
                 return (
                   <View key={enrollment.student_id} style={[styles.editBox, { backgroundColor: colors.bgSurface, marginBottom: spacing.xs }]}>
-                    <View style={cardStyles.line}>
+                    <View style={[cardStyles.line, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
                       <Text style={formStyles.label}>{studentName}</Text>
+                      <View style={[cardStyles.line, { gap: 4 }]}>
+                        {person?.institutional_id ? (
+                          <Text style={[cardStyles.pill, { backgroundColor: colors.pastelLavender, color: colors.inkPrimary }]}>
+                            {person.institutional_id}
+                          </Text>
+                        ) : null}
+                        {person?.roll_number ? (
+                          <Text style={[cardStyles.pill, { backgroundColor: colors.pastelMint, color: colors.inkPrimary }]}>
+                            Roll #{person.roll_number}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </View>
+
+                    {person?.email ? (
+                      <Text style={[cardStyles.meta, { color: colors.inkSecondary }]}>{person.email}</Text>
+                    ) : null}
+
+                    <View style={[cardStyles.line, { justifyContent: 'space-between', marginTop: 2 }]}>
+                      <Text style={cardStyles.meta}>
+                        {person?.semester ? `Semester ${person.semester}` : ''}
+                        {person?.year ? ` · Year ${person.year}` : ''}
+                      </Text>
                       <Text style={cardStyles.meta}>Joined {new Date(enrollment.joined_at).toLocaleDateString()}</Text>
                     </View>
+
                     {isReporting ? (
                       <View style={{ gap: spacing.xs, marginTop: spacing.xs }}>
                         <Text style={[formStyles.label, { color: statusColors.expired.text }]}>Report Student to Administrator</Text>

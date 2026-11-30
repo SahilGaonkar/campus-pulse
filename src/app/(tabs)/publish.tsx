@@ -7,6 +7,7 @@ import { CampusScreen } from '../../components/ui/CampusScreen';
 import { FormMessage, Submit, formStyles } from '../../components/ui/Form';
 import { canEditNotice, changeNoticeStatus, errorMessage, noticeList, noticeLive, useCampusData } from '../../lib/campus';
 import { canPublish, useAuth } from '../../providers/AuthProvider';
+import { colors } from '../../theme/tokens';
 
 export default function Publish() {
   const { profile } = useAuth();
@@ -20,7 +21,10 @@ export default function Publish() {
     <CampusScreen title="Publishing">
       {!allowed ? <FormMessage message="Pending Admin Verification" /> : <>
         <FormMessage message="General campus & department-wide announcements. For subject-specific updates and assignments, publish inside your Subject Classroom." />
-        <Link href="/announcement/editor" style={formStyles.link}>Create general announcement</Link>
+        <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Link href="/announcement/editor" style={formStyles.link}>Create general announcement</Link>
+          <Link href="/timetable/index" style={[formStyles.link, { color: colors.brandPrimary }]}>Manage Course Timetables →</Link>
+        </View>
         {loading && <SkeletonCards />}
         {(message || error) && <FormMessage error message={message || error} />}
         {!loading && !error && !data?.some((notice) => canEditNotice(profile, notice)) &&

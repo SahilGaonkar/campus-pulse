@@ -170,8 +170,19 @@ export const subjectPostsList = (signal: AbortSignal): Promise<SubjectPost[]> =>
   supabase.from('subject_posts').select('*').order('created_at', { ascending: false })
     .order('id').range(from, to).abortSignal(signal));
 
-export const directory = (signal: AbortSignal) => allRows((from, to) =>
-  supabase.from('profiles').select('id, full_name, designation').order('id').range(from, to).abortSignal(signal));
+export type DirectoryPerson = Pick<Profile, 'id' | 'full_name' | 'designation'> & {
+  institutional_id?: string | null;
+  roll_number?: string | null;
+  email?: string;
+  role?: string;
+  course_id?: string | null;
+  semester?: number | null;
+  year?: number | null;
+};
+
+export const directory = (signal: AbortSignal): Promise<DirectoryPerson[]> => allRows((from, to) =>
+  supabase.from('profiles').select('id, full_name, designation, email, role, institutional_id, roll_number, course_id, semester, year')
+    .order('id').range(from, to).abortSignal(signal));
 
 export const savedIds = (userId: string, signal: AbortSignal) => allRows((from, to) =>
   supabase.from('saved_deadlines').select('announcement_id').eq('user_id', userId)

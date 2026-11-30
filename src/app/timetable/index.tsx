@@ -33,7 +33,10 @@ export default function TimetableScreen() {
   const [showEditor, setShowEditor] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  // Form states for manual timetable input
+  // Form states for staff timetable input
+  const [formCourseId, setFormCourseId] = useState<string>('');
+  const [formSemester, setFormSemester] = useState<number>(1);
+  const [formDay, setFormDay] = useState<DayOfWeek>('Monday');
   const [formSubjectName, setFormSubjectName] = useState('');
   const [formFacultyId, setFormFacultyId] = useState('');
   const [formSubjectId, setFormSubjectId] = useState('');
@@ -73,34 +76,47 @@ export default function TimetableScreen() {
 
   const { data, loading, error: loadError, refresh } = useCampusData(load, live);
 
-  // Default course selection to profile's course
+  // Active viewing course & semester (defaults to profile course if student)
   const activeCourseId = selectedCourseId || profile?.course_id || data?.courses[0]?.id || '';
   const activeSemester = profile?.semester && !selectedCourseId ? profile.semester : selectedSemester;
 
-  const currentCourse = data?.courses.find((c) => c.id === activeCourseId);
+  const currentViewingCourse = data?.courses.find((c) => c.id === activeCourseId);
   const courseMap = new Map(data?.courses.map((c) => [c.id, c.name]) ?? []);
-  const facultyList = data?.people.filter((p) => p.designation !== null || true) ?? [];
+  const facultyList = data?.people.filter((p) => p.role === 'faculty' || p.role === 'dept_coordinator' || p.designation !== null) ?? [];
   const facultyMap = new Map(data?.people.map((p) => [p.id, p.full_name]) ?? []);
 
-  // Filter day-wise timetable entries linked to student or faculty IDs
+  // Entries for the chosen day
   const dayEntries = (data?.entries ?? []).filter((entry) => {
     const matchesDay = entry.day_of_week === selectedDay;
     if (!matchesDay) return false;
 
-    // Requirement 4: Link display to Faculty ID for faculty teaching schedule
+    // Faculty schedule linked to Faculty ID
     if (isFaculty && facultyScheduleMode === 'my') {
       return entry.faculty_id === profile?.id;
     }
 
-    // Requirement 4: Link display to Student enrolled course & semester
+    // Student schedule linked to student's enrolled course and semester
     if (isStudent) {
       return entry.course_id === profile?.course_id && entry.semester === (profile?.semester ?? 1);
     }
 
+    // Staff/admin or browse mode
     return entry.course_id === activeCourseId && entry.semester === activeSemester;
   });
 
-  // Requirement 4: Classroom ID conflict detection
+  // Check if timetable has been uploaded at all for student's course and semester
+  const studentCourseEntriesTotal = isStudent
+    ? (data?.entries ?? []).filter((e) => e.course_id === profile?.course_id && e.semester === (profile?.semester ?? 1)).length
+    : 1;
+
+  // Selected course inside the form
+  const effectiveFormCourseId = formCourseId || activeCourseId;
+  const formCourse = data?.courses.find((c) => c.id === effectiveFormCourseId);
+  const subjectsForFormCourse = (data?.subjects ?? []).filter(
+    (s) => s.course_id === effectiveFormCourseId && s.semester === formSemester,
+  );
+
+  // Classroom ID conflict detection
   function checkClassroomConflict(classroomId: string, day: DayOfWeek, start: string, excludeId?: string | null) {
     return (data?.entries ?? []).some(
       (entry) =>
@@ -111,15 +127,47 @@ export default function TimetableScreen() {
     );
   }
 
+  function openCreateForm() {
+    setEditingId(null);
+    setFormCourseId(activeCourseId);
+    setFormSemester(activeSemester);
+    setFormDay(selectedDay);
+    setFormSubjectName('');
+    setFormSubjectId('');
+    setFormClassroomId('');
+    setFormFacultyId(facultyList[0]?.id || '');
+    setFormPeriodLabel('Period 1 (09:00 - 10:00)');
+    setFormStartTime('09:00');
+    setFormEndTime('10:00');
+    setFormNotes('');
+    setShowEditor(true);
+  }
+
+  function openEditForm(entry: TimetableEntry) {
+    setEditingId(entry.id);
+    setFormCourseId(entry.course_id);
+    setFormSemester(entry.semester);
+    setFormDay(entry.day_of_week as DayOfWeek);
+    setFormSubjectName(entry.subject_name);
+    setFormSubjectId(entry.subject_id ?? '');
+    setFormClassroomId(entry.classroom_id);
+    setFormFacultyId(entry.faculty_id);
+    setFormPeriodLabel(entry.period_label);
+    setFormStartTime(entry.start_time);
+    setFormEndTime(entry.end_time);
+    setFormNotes(entry.notes ?? '');
+    setShowEditor(true);
+  }
+
   async function handleSaveEntry() {
     if (!formSubjectName.trim() || !formFacultyId || !formClassroomId.trim()) {
-      setError('Please provide subject name, assigned instructor, and classroom ID.');
+      setError('Please provide subject & IMC code, assigned faculty, and classroom ID.');
       return;
     }
 
-    const hasConflict = checkClassroomConflict(formClassroomId, selectedDay, formStartTime, editingId);
+    const hasConflict = checkClassroomConflict(formClassroomId, formDay, formStartTime, editingId);
     if (hasConflict) {
-      setError(`Classroom conflict! Room "${formClassroomId}" is already booked on ${selectedDay} at ${formStartTime}.`);
+      setError(`Classroom conflict! Room "${formClassroomId}" is already booked on ${formDay} at ${formStartTime}.`);
       return;
     }
 
@@ -127,13 +175,13 @@ export default function TimetableScreen() {
     setError('');
     try {
       const payload = {
-        course_id: activeCourseId,
-        semester: activeSemester,
+        course_id: effectiveFormCourseId,
+        semester: formSemester,
         faculty_id: formFacultyId,
         subject_id: formSubjectId || null,
         subject_name: formSubjectName.trim(),
         classroom_id: formClassroomId.trim().toUpperCase(),
-        day_of_week: selectedDay,
+        day_of_week: formDay,
         period_label: formPeriodLabel.trim(),
         start_time: formStartTime.trim(),
         end_time: formEndTime.trim(),
@@ -150,22 +198,22 @@ export default function TimetableScreen() {
           .eq('id', editingId);
         if (updateError) throw updateError;
 
-        // Requirement 4: Automatic notification sent to students and faculty regarding timetable changes
+        // Auto-generate notification announcement to inform students and faculty of timetable change
         if (timetableCategory && profile) {
           try {
             await supabase.from('announcements').insert({
-              title: `Timetable Revised: ${formSubjectName} (${selectedDay})`,
-              body: `The lecture for ${formSubjectName} on ${selectedDay} has been updated to Room ${payload.classroom_id} during ${formPeriodLabel}.`,
+              title: `Timetable Revised: ${formSubjectName} (${formDay})`,
+              body: `The lecture for ${formSubjectName} on ${formDay} has been updated to Room ${payload.classroom_id} during ${formPeriodLabel}.`,
               category_id: timetableCategory.id,
               publisher_id: profile.id,
-              course_id: activeCourseId,
-              semester: activeSemester,
+              course_id: effectiveFormCourseId,
+              semester: formSemester,
             });
           } catch {
-            // Non-blocking notification
+            // Non-blocking broadcast
           }
         }
-        setToast('Timetable entry updated and revision notice broadcasted to feed!');
+        setToast('Timetable entry updated and revision notice broadcasted!');
       } else {
         const { error: insertError } = await supabase.from('timetable_entries').insert(payload);
         if (insertError) throw insertError;
@@ -174,25 +222,22 @@ export default function TimetableScreen() {
         if (timetableCategory && profile) {
           try {
             await supabase.from('announcements').insert({
-              title: `New Lecture Scheduled: ${formSubjectName} (${selectedDay})`,
-              body: `A new lecture for ${formSubjectName} has been scheduled on ${selectedDay} in Room ${payload.classroom_id} during ${formPeriodLabel}.`,
+              title: `New Timetable Lecture: ${formSubjectName} (${formDay})`,
+              body: `Lecture for ${formSubjectName} scheduled on ${formDay} in Room ${payload.classroom_id} during ${formPeriodLabel}.`,
               category_id: timetableCategory.id,
               publisher_id: profile.id,
-              course_id: activeCourseId,
-              semester: activeSemester,
+              course_id: effectiveFormCourseId,
+              semester: formSemester,
             });
           } catch {
-            // Non-blocking notification
+            // Non-blocking broadcast
           }
         }
-        setToast('Timetable entry created and broadcasted to campus feed!');
+        setToast('Timetable entry added and broadcasted to campus feed!');
       }
 
       setShowEditor(false);
       setEditingId(null);
-      setFormSubjectName('');
-      setFormClassroomId('');
-      setFormNotes('');
       refresh();
     } catch (failure) {
       setError(errorMessage(failure));
@@ -222,29 +267,29 @@ export default function TimetableScreen() {
       {toast ? <View style={styles.toastBanner}><FormMessage message={toast} /></View> : null}
       {(error || loadError) ? <FormMessage error message={error || loadError} /> : null}
 
-      {/* Requirement 4: System Integration Bar (Feed, Calendar, and Query Systems) */}
+      {/* Quick Integration & Context Header */}
       <View style={[formStyles.panel, { backgroundColor: colors.pastelMint, paddingVertical: 10, gap: 6 }]}>
         <View style={[cardStyles.line, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-          <Text style={[formStyles.subheading, { fontSize: 15 }]}>Campus Timetable Hub</Text>
+          <Text style={[formStyles.subheading, { fontSize: 15 }]}>Academic Timetables</Text>
           <View style={[cardStyles.line, { gap: spacing.sm }]}>
             <Link href="/(tabs)/calendar" style={formStyles.link}>
               ← Calendar
             </Link>
             <Link href="/(tabs)/queries" style={formStyles.link}>
-              Queries & Help →
+              Ask Office Staff / Query →
             </Link>
           </View>
         </View>
         <Text style={formStyles.body}>
           {isStudent
-            ? `Day-wise schedule automatically synced for ${profile?.institutional_id || 'Student'}.`
+            ? `Day-wise schedule for ${profile?.institutional_id || 'Student'}.`
             : isFaculty
-            ? `Teaching schedule linked to Faculty ID: ${profile?.institutional_id || profile?.id.slice(0, 8)}.`
-            : 'Staff timetable management console with conflict detection and automated broadcast.'}
+            ? `Teaching lectures linked to Faculty ID: ${profile?.institutional_id || profile?.id.slice(0, 8)}.`
+            : 'Office staff management console: Input and update course timetables with room conflict prevention.'}
         </Text>
       </View>
 
-      {/* Faculty Mode Switcher (Requirement 4: Linked to faculty IDs) */}
+      {/* Faculty Mode Switcher */}
       {isFaculty ? (
         <Options label="Schedule Mode">
           <Option
@@ -253,7 +298,7 @@ export default function TimetableScreen() {
             onPress={() => setFacultyScheduleMode('my')}
           />
           <Option
-            label="Browse All Department Course Timetables"
+            label="Browse All Course Timetables"
             selected={facultyScheduleMode === 'all'}
             onPress={() => setFacultyScheduleMode('all')}
           />
@@ -263,7 +308,7 @@ export default function TimetableScreen() {
       {/* Course & Semester Filter for Staff/Admin or Faculty browsing */}
       {(isStaffOrAdmin || (isFaculty && facultyScheduleMode === 'all')) && data ? (
         <View style={formStyles.panel}>
-          <Text style={formStyles.subheading}>Select Course & Semester</Text>
+          <Text style={formStyles.subheading}>View Course Timetable</Text>
           <Options label="Course">
             {data.courses.map((c) => (
               <Option
@@ -276,7 +321,7 @@ export default function TimetableScreen() {
           </Options>
 
           <Options label="Semester">
-            {Array.from({ length: currentCourse?.total_semesters ?? 4 }, (_, i) => i + 1).map((sem) => (
+            {Array.from({ length: currentViewingCourse?.total_semesters ?? 4 }, (_, i) => i + 1).map((sem) => (
               <Option
                 key={sem}
                 label={`Sem ${sem}`}
@@ -289,7 +334,7 @@ export default function TimetableScreen() {
       ) : null}
 
       {/* Day-Wise Navigation */}
-      <Options label="Select Day of Week">
+      <Options label="Day of Week">
         {DAYS.map((day) => (
           <Option
             key={day}
@@ -297,68 +342,132 @@ export default function TimetableScreen() {
             selected={selectedDay === day}
             onPress={() => {
               setSelectedDay(day);
-              setShowEditor(false);
+              if (!showEditor) setFormDay(day);
             }}
           />
         ))}
       </Options>
 
-      {/* Staff Manual Input Button */}
+      {/* Staff Action Button */}
       {isStaffOrAdmin ? (
         <Submit
-          label={showEditor ? 'Close Period Form' : '+ Input Course Timetable Entry'}
+          label={showEditor ? 'Close Timetable Form' : '+ Add Course Timetable Entry (Staff)'}
           onPress={() => {
-            setShowEditor((prev) => !prev);
-            setEditingId(null);
-            setFormSubjectName('');
-            setFormClassroomId('');
-            setFormNotes('');
+            if (showEditor) {
+              setShowEditor(false);
+              setEditingId(null);
+            } else {
+              openCreateForm();
+            }
           }}
         />
       ) : null}
 
-      {/* Manual Input / Edit Form (Requirement 4) */}
-      {showEditor && isStaffOrAdmin ? (
-        <View style={[formStyles.panel, { gap: spacing.xs }]}>
-          <Text style={formStyles.subheading}>
-            {editingId ? 'Edit Timetable Entry' : `Schedule New Lecture · ${selectedDay}`}
-          </Text>
-          <Text style={cardStyles.meta}>
-            Course: {currentCourse?.name ?? 'Course'} · Semester {activeSemester}
+      {/* Comprehensive Staff Timetable Form */}
+      {showEditor && isStaffOrAdmin && data ? (
+        <View style={[formStyles.panel, { gap: spacing.xs, borderWidth: 1, borderColor: colors.brandPrimary }]}>
+          <Text style={[formStyles.subheading, { color: colors.brandPrimary }]}>
+            {editingId ? 'Edit Timetable Lecture' : 'Input New Lecture Entry'}
           </Text>
 
+          {/* 1. Course Selection */}
+          <Options label="1. Select Course *">
+            {data.courses.map((c) => (
+              <Option
+                key={c.id}
+                label={c.name}
+                selected={effectiveFormCourseId === c.id}
+                onPress={() => {
+                  setFormCourseId(c.id);
+                  setFormSubjectName('');
+                  setFormSubjectId('');
+                }}
+              />
+            ))}
+          </Options>
+
+          {/* 2. Semester Selection */}
+          <Options label="2. Select Semester *">
+            {Array.from({ length: formCourse?.total_semesters ?? 4 }, (_, i) => i + 1).map((sem) => (
+              <Option
+                key={sem}
+                label={`Sem ${sem}`}
+                selected={formSemester === sem}
+                onPress={() => {
+                  setFormSemester(sem);
+                  setFormSubjectName('');
+                  setFormSubjectId('');
+                }}
+              />
+            ))}
+          </Options>
+
+          {/* 3. Day Selection */}
+          <Options label="3. Day of Lecture *">
+            {DAYS.map((day) => (
+              <Option
+                key={day}
+                label={day}
+                selected={formDay === day}
+                onPress={() => setFormDay(day)}
+              />
+            ))}
+          </Options>
+
+          {/* 4. Subject & IMC Code */}
+          {subjectsForFormCourse.length > 0 ? (
+            <Options label="Choose Existing Subject (Auto-fill IMC Code)">
+              {subjectsForFormCourse.map((s) => (
+                <Option
+                  key={s.id}
+                  label={`${s.code}: ${s.title}`}
+                  selected={formSubjectId === s.id}
+                  onPress={() => {
+                    setFormSubjectId(s.id);
+                    setFormSubjectName(`${s.code} · ${s.title}`);
+                    if (s.faculty_id) setFormFacultyId(s.faculty_id);
+                  }}
+                />
+              ))}
+            </Options>
+          ) : null}
+
           <Field
-            label="Subject Name"
-            placeholder="e.g. Advanced Machine Learning"
+            label="Subject Name & IMC / Course Code *"
+            placeholder="e.g. MSDS-101: Statistical Computing"
             value={formSubjectName}
             onChangeText={setFormSubjectName}
-            maxLength={120}
+            maxLength={140}
             editable={!busy}
           />
 
+          {/* 5. Classroom ID (Unique Room Identifier) */}
           <Field
-            label="Classroom ID (Unique Room Identifier, e.g. LAB-1, CR-204)"
-            placeholder="e.g. LAB-1, CR-204, AUDITORIUM"
+            label="Classroom ID (Unique Room Identifier) *"
+            placeholder="e.g. CR-101, LAB-2, AUDITORIUM"
             value={formClassroomId}
             onChangeText={setFormClassroomId}
+            autoCapitalize="characters"
             maxLength={40}
             editable={!busy}
           />
 
-          <Options label="Assign Faculty Instructor">
+          {/* 6. Assign Faculty Instructor */}
+          <Options label="Assign Faculty Instructor *">
             {facultyList.map((f) => (
               <Option
                 key={f.id}
-                label={f.full_name}
+                label={`${f.full_name}${f.institutional_id ? ` (${f.institutional_id})` : ''}`}
                 selected={formFacultyId === f.id}
                 onPress={() => setFormFacultyId(f.id)}
               />
             ))}
           </Options>
 
+          {/* 7. Period Label & Time Slot */}
           <Field
             label="Period Label"
-            placeholder="e.g. Period 1 (09:00 - 10:00)"
+            placeholder="e.g. Period 1, Practical Session 2"
             value={formPeriodLabel}
             onChangeText={setFormPeriodLabel}
             maxLength={60}
@@ -374,9 +483,10 @@ export default function TimetableScreen() {
             </View>
           </View>
 
+          {/* 8. Additional Notes */}
           <Field
             label="Additional Notes (optional)"
-            placeholder="e.g. Bring laptops, Room assigned for practical lab"
+            placeholder="e.g. Practical lab session, bring laptops"
             value={formNotes}
             onChangeText={setFormNotes}
             maxLength={200}
@@ -384,10 +494,25 @@ export default function TimetableScreen() {
           />
 
           <Submit
-            label={busy ? 'Saving…' : editingId ? 'Update & Broadcast Change' : 'Add Lecture to Timetable'}
+            label={busy ? 'Saving…' : editingId ? 'Update & Broadcast Notice' : 'Save Timetable Entry'}
             disabled={busy || !formSubjectName.trim() || !formFacultyId || !formClassroomId.trim()}
             onPress={() => void handleSaveEntry()}
           />
+        </View>
+      ) : null}
+
+      {/* Student Warning when Timetable is Not Uploaded */}
+      {isStudent && studentCourseEntriesTotal === 0 && !loading ? (
+        <View style={[formStyles.panel, { backgroundColor: '#FFF5E6', borderColor: '#FFE4B5', borderWidth: 1, gap: 6 }]}>
+          <Text style={[formStyles.subheading, { color: '#B45309' }]}>
+            Timetable Has Not Been Uploaded Yet
+          </Text>
+          <Text style={[formStyles.body, { color: colors.inkPrimary }]}>
+            The academic timetable has not been uploaded yet for {courseMap.get(profile?.course_id ?? '') ?? 'your course'} (Semester {profile?.semester ?? 1}) by the department office staff.
+          </Text>
+          <Text style={[cardStyles.meta, { color: colors.inkSecondary }]}>
+            Once office staff uploads the course schedule, your daily lectures and room locations will automatically appear here.
+          </Text>
         </View>
       ) : null}
 
@@ -399,12 +524,12 @@ export default function TimetableScreen() {
             ? ' · Personal Teaching Schedule'
             : isStudent
             ? ` · ${courseMap.get(profile?.course_id ?? '') ?? 'My Course'} (Sem ${profile?.semester ?? 1})`
-            : ` · ${currentCourse?.name ?? 'Course'} (Sem ${activeSemester})`}
+            : ` · ${currentViewingCourse?.name ?? 'Course'} (Sem ${activeSemester})`}
         </Text>
 
         {loading && <SkeletonCards />}
 
-        {!loading && dayEntries.length === 0 ? (
+        {!loading && dayEntries.length === 0 && (studentCourseEntriesTotal > 0 || !isStudent) ? (
           <FormMessage message={`No lectures scheduled for ${selectedDay}.`} />
         ) : null}
 
@@ -439,17 +564,7 @@ export default function TimetableScreen() {
             {isStaffOrAdmin ? (
               <View style={[cardStyles.line, { marginTop: 4 }]}>
                 <BouncyPressable
-                  onPress={() => {
-                    setEditingId(entry.id);
-                    setFormSubjectName(entry.subject_name);
-                    setFormFacultyId(entry.faculty_id);
-                    setFormClassroomId(entry.classroom_id);
-                    setFormPeriodLabel(entry.period_label);
-                    setFormStartTime(entry.start_time);
-                    setFormEndTime(entry.end_time);
-                    setFormNotes(entry.notes ?? '');
-                    setShowEditor(true);
-                  }}
+                  onPress={() => openEditForm(entry)}
                   style={styles.actionBtn}
                 >
                   <Text style={formStyles.link}>Edit Lecture</Text>
